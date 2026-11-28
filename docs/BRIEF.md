@@ -511,6 +511,15 @@ TURNSTILE_SECRET_KEY=
   outline as it scrolls into view, one piece at a time from a single queue in page order (it speeds up if a
   backlog builds). `reveals()` in `components/motion/effects.ts`; tests turn it off with the same
   `atelier-seen = "*"` flag; with motion paused, pieces simply appear.
+- **Umi, the admin guide (requested by the client).** A small animated mascot (우미, "grace": a champagne drop
+  that floats, breathes, blinks and looks at what it points to). The first time Caitly signs in on a device, Umi
+  walks her through the public site and then every admin screen with a spotlight (steps in `lib/tour.ts`; the page
+  stays usable underneath; state in sessionStorage so visitors never see it, code loaded only while it runs via
+  `components/tour/TourGate.tsx`). The bulb in the admin header (`components/admin/AdminHelp.tsx`) glows until the
+  tour is done, replays it, and opens a guidebook chat (`lib/guide.ts`: preset topics plus simple local keyword
+  matching; no AI, nothing leaves the page). Classes are `st-*` (tour) and `sg-*` (guide) in
+  `components/tour/tour.css`: `.tour` is already the Studio mockup's tour cards. Tests mark the tour as done in
+  the fixtures; `tests/e2e/tour.spec.ts` covers it.
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form
   after its action runs and that would wipe unsaved edits on a failed save. Uploads go browser → Vercel Blob,

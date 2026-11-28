@@ -4,6 +4,8 @@ Everything on your website can be changed from your **admin**, on your phone or 
 
 **Your admin:** `https://your-site-address/admin` (save it to your home screen).
 
+**Meet Umi.** The first time you sign in, a little gold guide called Umi (우미, "grace") walks you through your website and then every part of your admin. Tap **Next** to follow along, or **Skip tour** any time. Afterwards, tap the **bulb** at the top of your admin to replay the tour or to ask Umi how to do something.
+
 ---
 
 ## 1. Signing in

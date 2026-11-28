@@ -1,0 +1,544 @@
+/* ==========================================================================
+   Umi: the tour (spotlight + card) and the guide chat.
+   MOBILE FIRST: base styles are the phone layout; min-width queries enhance.
+   Loaded only when the tour or the chat is open. Fixed palette (ink, ivory,
+   champagne), so it reads the same over the dark site, the ivory site and
+   the admin.
+   ========================================================================== */
+.st,
+.sg {
+  --t-ink: #151416;
+  --t-ivory: #ede6da;
+  --t-muted: #b3aa9c;
+  --t-gold: #d4b47a;
+  --t-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+
+/* ---------- Umi ---------- */
+.umi {
+  display: inline-block;
+  position: relative;
+  flex: none;
+}
+.umi svg {
+  display: block;
+  overflow: visible;
+}
+.umi-shadow {
+  fill: rgba(0, 0, 0, 0.22);
+  transform-origin: 32px 69px;
+  animation: umi-shadow 3.2s ease-in-out infinite;
+}
+.umi-float {
+  animation: umi-float 3.2s ease-in-out infinite;
+}
+.umi-body {
+  transform-origin: 32px 62px;
+  animation: umi-breathe 3.2s ease-in-out infinite;
+}
+.umi-wisp {
+  fill: none;
+  stroke: #d4b47a;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transform-origin: 32px 13px;
+  animation: umi-wisp 2.4s ease-in-out infinite;
+}
+.umi-face {
+  transform: translate(var(--lx, 0), var(--ly, 0));
+  transition: transform 0.5s var(--t-ease, ease);
+}
+.umi-eyes {
+  transform-origin: 32px 39px;
+  animation: umi-blink 4.6s infinite;
+}
+.umi-smile {
+  fill: none;
+  stroke: #3a2a1c;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.umi-mouth {
+  opacity: 0;
+  transform-origin: 32px 47px;
+}
+.umi.is-talking .umi-smile {
+  opacity: 0;
+}
+.umi.is-talking .umi-mouth {
+  opacity: 1;
+  animation: umi-talk 0.32s ease-in-out 5 alternate;
+}
+.umi.is-hop {
+  animation: umi-hop 0.7s var(--t-spring, ease) both;
+}
+@keyframes umi-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes umi-shadow {
+  50% {
+    transform: scaleX(0.8);
+    opacity: 0.7;
+  }
+}
+@keyframes umi-breathe {
+  50% {
+    transform: scale(1.035, 0.975);
+  }
+}
+@keyframes umi-wisp {
+  50% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes umi-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes umi-talk {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes umi-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-14px) scale(0.92, 1.08);
+  }
+  60% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* ---------- The tour ---------- */
+.st {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none; /* the page stays usable; only the card takes taps */
+}
+.st-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 11, 12, 0);
+  transition: background 0.5s var(--t-ease);
+}
+.st-dim.is-full {
+  background: rgba(11, 11, 12, 0.5);
+}
+.st-spot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1.5px var(--t-gold),
+    0 0 0 6px rgba(212, 180, 122, 0.18),
+    0 0 0 200vmax rgba(11, 11, 12, 0.5);
+  transition:
+    transform 0.55s var(--t-ease),
+    width 0.55s var(--t-ease),
+    height 0.55s var(--t-ease);
+  animation: st-spot-in 0.5s var(--t-ease) both;
+}
+@keyframes st-spot-in {
+  from {
+    opacity: 0;
+  }
+}
+.st-umi {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 0.75s var(--t-spring);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.3));
+}
+
+.st-card {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  pointer-events: auto;
+  background: var(--t-ink);
+  color: var(--t-ivory);
+  border: 1px solid rgba(212, 180, 122, 0.35);
+  border-radius: 22px;
+  padding: 18px 18px 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  transition:
+    top 0.5s var(--t-ease),
+    bottom 0.5s var(--t-ease);
+  animation: st-card-in 0.6s var(--t-spring) both;
+}
+.st-card.is-top {
+  bottom: auto;
+  top: calc(12px + env(safe-area-inset-top));
+}
+@keyframes st-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+.st-progress {
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(237, 230, 218, 0.12);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.st-progress i {
+  display: block;
+  height: 100%;
+  background: var(--t-gold);
+  transition: width 0.6s var(--t-ease);
+}
+.st-count {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--t-gold);
+}
+.st-copy {
+  animation: st-copy-in 0.5s var(--t-ease) both;
+}
+@keyframes st-copy-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.st-card h2 {
+  margin: 0 0 6px;
+  font:
+    500 26px/1.1 var(--font-cormorant),
+    Georgia,
+    serif;
+  color: var(--t-ivory);
+}
+.st-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--t-muted);
+}
+.st-card .st-count {
+  color: var(--t-gold);
+}
+.st-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.st-actions button {
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  padding: 0 18px;
+  font:
+    500 14px var(--font-inter),
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  transition:
+    transform 0.2s var(--t-ease),
+    background 0.2s;
+}
+.st-actions button:active {
+  transform: scale(0.96);
+}
+.st-skip {
+  margin-right: auto;
+  padding: 0 4px !important;
+  background: none;
+  color: var(--t-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.st-back {
+  background: none;
+  color: var(--t-ivory);
+  border-color: rgba(237, 230, 218, 0.3) !important;
+}
+.st-next {
+  background: var(--t-gold);
+  color: #0b0b0c;
+  font-weight: 600 !important;
+}
+.st :focus-visible,
+.sg :focus-visible {
+  outline: 2px solid var(--t-gold);
+  outline-offset: 3px;
+}
+@media (min-width: 601px) {
+  .st-card {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    width: 380px;
+  }
+  .st-card.is-top {
+    top: 24px;
+  }
+}
+
+/* ---------- The guide chat ---------- */
+.sg {
+  position: fixed;
+  z-index: 10001;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: min(82svh, 640px);
+  display: flex;
+  flex-direction: column;
+  background: #fffdf8;
+  color: #1a1715;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -20px 60px rgba(26, 23, 21, 0.25);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: sg-in 0.5s var(--t-spring) both;
+}
+@keyframes sg-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+.sg-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 10px;
+  border-bottom: 1px solid rgba(26, 23, 21, 0.08);
+}
+.sg-top h2 {
+  margin: 0;
+  font:
+    500 24px/1 var(--font-cormorant),
+    Georgia,
+    serif;
+}
+.sg-top p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7a5a2c;
+}
+.sg-close {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: #efe8dc;
+  color: #1a1715;
+  font-size: 22px;
+  cursor: pointer;
+}
+.sg-tour {
+  align-self: flex-start;
+  margin: 10px 16px 0;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #d4b47a;
+  background: rgba(212, 180, 122, 0.14);
+  color: #1a1715;
+  font:
+    500 13px var(--font-inter),
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.sg-tour span {
+  color: #7a5a2c;
+  margin-right: 4px;
+}
+.sg-list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sg-msg {
+  max-width: 88%;
+  padding: 11px 14px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  animation: sg-msg-in 0.4s var(--t-spring) both;
+}
+@keyframes sg-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+.sg-msg p {
+  margin: 0;
+}
+.sg-msg.from-umi {
+  align-self: flex-start;
+  background: #f3ecdf;
+  border-bottom-left-radius: 6px;
+}
+.sg-msg.from-you {
+  align-self: flex-end;
+  background: #1a1715;
+  color: #ede6da;
+  border-bottom-right-radius: 6px;
+}
+.sg-q {
+  font-weight: 600;
+  margin-bottom: 4px !important;
+}
+.sg-msg ol {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+.sg .sg-go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 0;
+  background: #1a1715;
+  color: #ede6da;
+  font:
+    500 13px var(--font-inter),
+    system-ui,
+    sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sg-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  animation: sg-msg-in 0.5s var(--t-spring) 0.1s both;
+}
+.sg-topics button {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 23, 21, 0.16);
+  background: #fffdf8;
+  color: #1a1715;
+  font:
+    400 13px var(--font-inter),
+    system-ui,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.sg-topics button:hover {
+  border-color: #d4b47a;
+  background: rgba(212, 180, 122, 0.1);
+}
+.sg-typing {
+  display: flex;
+  gap: 4px;
+  padding: 14px 16px;
+}
+.sg-typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #7a5a2c;
+  animation: sg-dot 1s ease-in-out infinite;
+}
+.sg-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.sg-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes sg-dot {
+  50% {
+    transform: translateY(-4px);
+    opacity: 0.5;
+  }
+}
+.sg-ask {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(26, 23, 21, 0.08);
+}
+.sg-ask input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 23, 21, 0.18);
+  background: #fff;
+  color: #1a1715;
+  font:
+    16px var(--font-inter),
+    system-ui,
+    sans-serif; /* 16px: no zoom on iPhone */
+}
+.sg-ask button {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  background: #d4b47a;
+  color: #0b0b0c;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (min-width: 601px) {
+  .sg {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    width: 400px;
+    border-radius: 24px;
+    box-shadow: 0 24px 70px rgba(26, 23, 21, 0.28);
+  }
+}
+
+/* Calm under reduced motion: everything simply appears, Umi rests */
+@media (prefers-reduced-motion: reduce) {
+  .st *,
+  .sg * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

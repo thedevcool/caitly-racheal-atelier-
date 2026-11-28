@@ -3,6 +3,7 @@ import { signOut } from "@/auth";
 import { requireAdminPage } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { AdminNav } from "@/components/admin/AdminNav";
+import { AdminHelp } from "@/components/admin/AdminHelp";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   await requireAdminPage();
@@ -23,6 +24,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           <a href="/" target="_blank" rel="noopener" className="a-link">
             View site ↗
           </a>
+          <AdminHelp />
           <form
             action={async () => {
               "use server";

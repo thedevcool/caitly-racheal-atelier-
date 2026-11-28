@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const sheets = ["app/globals.css", "app/admin/admin.css"];
+const sheets = ["app/globals.css", "app/admin/admin.css", "components/tour/tour.css"];
 
 describe.each(sheets)("%s", (file) => {
   const css = readFileSync(path.join(__dirname, "../..", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
