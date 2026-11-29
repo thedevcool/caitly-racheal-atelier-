@@ -214,7 +214,7 @@
 }
 .st-count {
   margin: 0 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--t-gold);
@@ -337,7 +337,7 @@
   background: var(--t-gold);
   color: #0b0b0c;
   font:
-    600 11px/1.4 var(--font-inter),
+    600 12px/1.4 var(--font-inter),
     system-ui,
     sans-serif;
 }

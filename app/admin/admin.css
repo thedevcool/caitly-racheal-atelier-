@@ -1028,7 +1028,7 @@ body:has(.admin-root) .skip {
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid #d4b47a;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--accent, #7a5a2c);
 }
