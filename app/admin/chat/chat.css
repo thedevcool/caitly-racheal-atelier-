@@ -819,10 +819,20 @@
   --u-gold-2: #e2c48d;
   --u-wash: rgba(212, 180, 122, 0.14);
   --u-shadow: 0 1px 2px rgba(27, 23, 20, 0.04), 0 12px 32px rgba(27, 23, 20, 0.08);
+  --u-bg-clear: rgba(247, 242, 234, 0);
+  --u-glass: rgba(247, 242, 234, 0.72);
+  --u-you-bg: linear-gradient(160deg, #2a241f, #1b1714);
+  --u-you-ink: #f3ece0;
+  --u-new-bg: #1b1714;
+  --u-new-ink: #f6f1e8;
+  --u-card: #fffdf9;
+  --u-good: #2f6b42;
+  --u-bad: #8a3b2e;
+  --u-glow: rgba(226, 196, 141, 0.32);
   --u-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
   --u-sans: var(--font-inter), system-ui, sans-serif;
   background:
-    radial-gradient(900px 420px at 50% -160px, rgba(226, 196, 141, 0.32), transparent 70%),
+    radial-gradient(900px 420px at 50% -160px, var(--u-glow), transparent 70%),
     radial-gradient(600px 400px at 110% 110%, rgba(229, 154, 138, 0.08), transparent 70%), var(--u-bg);
   color: var(--u-ink);
   font-family: var(--u-sans);
@@ -832,7 +842,7 @@
 .ua .ua-top {
   gap: 4px;
   padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
-  background: rgba(247, 242, 234, 0.72);
+  background: var(--u-glass);
   backdrop-filter: saturate(1.4) blur(18px);
   -webkit-backdrop-filter: saturate(1.4) blur(18px);
   border-bottom: 1px solid var(--u-line);
@@ -946,8 +956,8 @@
   gap: 8px;
   min-height: 46px;
   border-radius: 16px;
-  background: var(--u-ink);
-  color: #f6f1e8;
+  background: var(--u-new-bg);
+  color: var(--u-new-ink);
   box-shadow: 0 8px 20px rgba(27, 23, 20, 0.16);
   font: 600 14px var(--u-sans);
   transition: transform 0.15s;
@@ -1031,8 +1041,8 @@
 .ua .sg.is-app .sg-msg.from-you {
   padding: 11px 16px;
   border-radius: 22px 22px 6px 22px;
-  background: linear-gradient(160deg, #2a241f, #1b1714);
-  color: #f3ece0;
+  background: var(--u-you-bg);
+  color: var(--u-you-ink);
   box-shadow: 0 6px 18px rgba(27, 23, 20, 0.14);
   font-size: 15.5px;
   line-height: 1.5;
@@ -1168,8 +1178,9 @@
     opacity: 0.7;
   }
 }
-.sg-welcome h2 {
+.ua .sg-welcome h2 {
   margin: 0;
+  color: var(--u-ink);
   font: 500 clamp(30px, 8vw, 44px) / 1.1 var(--u-serif);
   letter-spacing: -0.005em;
 }
@@ -1289,7 +1300,7 @@
   right: -12px;
   bottom: 100%;
   height: 28px;
-  background: linear-gradient(to top, var(--u-bg), rgba(247, 242, 234, 0));
+  background: linear-gradient(to top, var(--u-bg), var(--u-bg-clear));
   pointer-events: none;
 }
 .ua .sg.is-app .sg-ask:focus-within {
@@ -1339,8 +1350,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--u-ink);
-  color: #f3ece0;
+  background: var(--u-new-bg);
+  color: var(--u-new-ink);
   transition: transform 0.15s;
 }
 .ua .sg.is-app .sg-ask .sg-send {
@@ -1397,5 +1408,129 @@
   .ua *::before {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Everything else in the app, on the same tokens, so Night only swaps them */
+.ua .ua-item,
+.ua .ua-chats a,
+.ua .ua-icon,
+.ua .ua-tools-btn {
+  color: var(--u-ink);
+}
+.ua .ua-item span,
+.ua .ua-del,
+.ua .a-hint,
+.ua .ua-steps {
+  color: var(--u-mute);
+}
+.ua .ua-install-btn {
+  background: transparent;
+  color: var(--u-ink);
+  border-color: var(--u-gold);
+}
+.ua .sg-change {
+  background: var(--u-card);
+  border-color: rgba(196, 160, 100, 0.45);
+  color: var(--u-ink);
+}
+.ua .sg-change.is-done {
+  border-color: var(--u-good);
+}
+.ua .sg-change-label {
+  color: var(--u-gold);
+}
+.ua .sg-before {
+  color: var(--u-mute);
+}
+.ua .sg-done {
+  color: var(--u-good);
+}
+.ua .sg-note {
+  color: var(--u-bad);
+}
+.ua .sg .sg-go.is-light {
+  background: var(--u-card);
+  color: var(--u-ink);
+  border-color: var(--u-line);
+}
+.ua .sg .sg-go:not(.is-how):not(.is-light) {
+  background: var(--u-new-bg);
+  color: var(--u-new-ink);
+}
+.ua .sg-topics button {
+  background: var(--u-card);
+  color: var(--u-ink);
+  border-color: var(--u-line);
+}
+.ua .sg-topics .sg-all {
+  color: var(--u-gold);
+}
+.ua .sg-q {
+  color: var(--u-ink);
+}
+.ua .sg-attach-pic.is-loading {
+  background: var(--u-wash);
+}
+.ua .sg-attach-wait,
+.ua .sg-snap figcaption {
+  color: var(--u-soft);
+}
+
+/* ---------- Night: warm ink, champagne and candlelight ---------- */
+.ua[data-look="night"] {
+  --u-bg: #0e0c0b;
+  --u-paper: #181513;
+  --u-card: #1d1916;
+  --u-ink: #efe7da;
+  --u-soft: #cbbfae;
+  --u-mute: #918677;
+  --u-line: rgba(239, 231, 218, 0.1);
+  --u-gold: #d9b77c;
+  --u-gold-2: #edd29f;
+  --u-wash: rgba(217, 183, 124, 0.13);
+  --u-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.35);
+  --u-bg-clear: rgba(14, 12, 11, 0);
+  --u-glass: rgba(14, 12, 11, 0.72);
+  --u-you-bg: linear-gradient(160deg, rgba(217, 183, 124, 0.24), rgba(217, 183, 124, 0.14));
+  --u-you-ink: #f6eedf;
+  --u-new-bg: linear-gradient(145deg, #edd29f, #c9a265);
+  --u-new-ink: #16120f;
+  --u-good: #7fc29a;
+  --u-bad: #f0a493;
+  --u-glow: rgba(217, 183, 124, 0.16);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  .ua:not([data-look="day"]) {
+    --u-bg: #0e0c0b;
+    --u-paper: #181513;
+    --u-card: #1d1916;
+    --u-ink: #efe7da;
+    --u-soft: #cbbfae;
+    --u-mute: #918677;
+    --u-line: rgba(239, 231, 218, 0.1);
+    --u-gold: #d9b77c;
+    --u-gold-2: #edd29f;
+    --u-wash: rgba(217, 183, 124, 0.13);
+    --u-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.35);
+    --u-bg-clear: rgba(14, 12, 11, 0);
+    --u-glass: rgba(14, 12, 11, 0.72);
+    --u-you-bg: linear-gradient(160deg, rgba(217, 183, 124, 0.24), rgba(217, 183, 124, 0.14));
+    --u-you-ink: #f6eedf;
+    --u-new-bg: linear-gradient(145deg, #edd29f, #c9a265);
+    --u-new-ink: #16120f;
+    --u-good: #7fc29a;
+    --u-bad: #f0a493;
+    --u-glow: rgba(217, 183, 124, 0.16);
+    color-scheme: dark;
+  }
+}
+.ua[data-look="night"] .sg-idea svg {
+  color: var(--u-gold-2);
+}
+@media (prefers-color-scheme: dark) {
+  .ua:not([data-look="day"]) .sg-idea svg {
+    color: var(--u-gold-2);
   }
 }

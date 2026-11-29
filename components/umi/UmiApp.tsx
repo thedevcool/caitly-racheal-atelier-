@@ -56,6 +56,22 @@ export function UmiApp({
   const [current, setCurrent] = useState<string | null>(chat?.id ?? null);
   const [drawer, setDrawer] = useState(false);
   const [tools, setTools] = useState(false);
+  // Day or Night: follows her phone unless she chooses (kept on this device)
+  const [look, setLook] = useState<"auto" | "night" | "day">("auto");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("umi-look");
+      if (saved === "night" || saved === "day") setLook(saved);
+    } catch {}
+  }, []);
+  const chooseLook = () => {
+    const next = look === "auto" ? "night" : look === "night" ? "day" : "auto";
+    setLook(next);
+    try {
+      if (next === "auto") localStorage.removeItem("umi-look");
+      else localStorage.setItem("umi-look", next);
+    } catch {}
+  };
   // On wide screens the history is always shown beside the chat
   const [wide, setWide] = useState(false);
   useEffect(() => {
@@ -98,7 +114,7 @@ export function UmiApp({
   }, []);
 
   return (
-    <div className="ua">
+    <div className="ua" data-look={look === "auto" ? undefined : look}>
       <UmiSplash />
       <UmiIntro delay={2800} />
       <header className="ua-top">
@@ -153,6 +169,10 @@ export function UmiApp({
                 <b>CaitlyGen ↗</b>
                 <span>Your AI UGC studio</span>
               </a>
+              <button type="button" role="menuitem" className="ua-item" onClick={chooseLook}>
+                <b>Appearance: {look === "auto" ? "Match my phone" : look === "night" ? "Night" : "Day"}</b>
+                <span>Tap to switch between Match my phone, Night and Day</span>
+              </button>
               <button
                 type="button"
                 role="menuitem"
