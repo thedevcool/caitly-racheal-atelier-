@@ -70,11 +70,14 @@ body:has(.admin-root) .skip {
   font-family: var(--font-cormorant), serif;
   font-size: 24px;
   font-weight: 500;
+  line-height: 1.05;
   text-decoration: none;
   min-height: 44px;
+  min-width: 0; /* on the narrowest phones the name wraps, the buttons never shrink */
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  column-gap: 6px;
 }
 .a-brand .ko {
   font-size: 13px;
@@ -82,8 +85,17 @@ body:has(.admin-root) .skip {
 }
 .a-top-actions {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
+}
+.a-top-actions > * {
+  flex: none; /* keeps every tap target at 44px or more */
+}
+@media (min-width: 521px) {
+  .a-top-actions {
+    gap: 18px;
+  }
 }
 /* The guide bulb (components/admin/AdminHelp.tsx): glows until the tour is done */
 .a-bulb {
