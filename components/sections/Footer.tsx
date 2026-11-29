@@ -10,7 +10,7 @@ export function Footer({ settings }: { settings: SiteSettings }) {
   ] as const;
   return (
     <>
-      <footer className="footer">
+      <footer className="footer" id="footer">
         <span>
           © {new Date().getFullYear()} Caitly Racheal Atelier · <Link href="/privacy">Privacy</Link>
         </span>

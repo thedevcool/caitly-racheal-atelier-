@@ -68,11 +68,11 @@ export const viewport: Viewport = {
 // "assemble" (pieces fly into place) on every visit; the first page of the
 // session also gets the name intro. A tap or key while it plays skips both.
 // In-site navigations are handled by app/template.tsx. (Tests set sessionStorage
-// "atelier-seen" to "*" to turn the assembly off.)
+// "atelier-seen" to "*" to turn the assembly off; Umi's snaps, in a frame, skip it too.)
 const EARLY = `(function(){var d=document.documentElement;d.classList.add('js');
 try{if(localStorage.getItem('atelier-motion')==='paused')d.dataset.motion='paused'}catch(e){}
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;d.classList.add('motion');
-var p=location.pathname;if(p.indexOf('/admin')===0||d.dataset.motion==='paused')return;
+var p=location.pathname;if(p.indexOf('/admin')===0||d.dataset.motion==='paused'||self!==top)return;
 try{var s=sessionStorage;if(JSON.parse(s.getItem('atelier-seen')||'[]')==='*')return;
 var first=!s.getItem('atelier-intro');if(first){d.classList.add('intro');s.setItem('atelier-intro','1')}
 d.classList.add('assembling');setTimeout(function(){d.classList.remove('assembling')},first?11000:8800);

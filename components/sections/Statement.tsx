@@ -7,7 +7,7 @@ import { emphasisWords } from "@/lib/emphasis";
  */
 export function Statement({ text }: { text: string }) {
   return (
-    <section className="band statement" aria-label="Statement" data-statement>
+    <section className="band statement" id="statement" aria-label="Statement" data-statement>
       <p>
         {emphasisWords(text).map((w, i) => (
           <span key={i}>

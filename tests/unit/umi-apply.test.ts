@@ -37,12 +37,30 @@ vi.mock("@/lib/db", () => {
             .sort((a, b) => (a.order as number) - (b.order as number)),
         update: async ({ where, data }: { where: { id: string }; data: object }) =>
           Object.assign(byId(store.works, where.id)!, data),
+        findFirst: async ({ where }: { where: { roomId?: string; slug?: string } }) =>
+          where.slug
+            ? (store.works.find((w) => w.slug === where.slug) ?? null)
+            : (store.works
+                .filter((w) => w.roomId === where.roomId)
+                .sort((a, b) => (b.order as number) - (a.order as number))[0] ?? null),
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const w = { id: `w${store.works.length}`, ...data };
+          store.works.push(w);
+          return w;
+        },
+        delete: async ({ where }: { where: { id: string } }) => {
+          store.works = store.works.filter((w) => w.id !== where.id);
+        },
       },
       media: {
+        // "m…" pictures, "v…" videos
         findUnique: async ({ where }: { where: { id: string } }) =>
           where.id.startsWith("m")
             ? { id: where.id, kind: "IMAGE", url: `/${where.id}.webp`, alt: "Silk" }
-            : null,
+            : where.id.startsWith("v")
+              ? { id: where.id, kind: "VIDEO", url: `/${where.id}.mp4`, alt: "" }
+              : null,
+        update: async () => ({}),
       },
       testimonial: {
         findFirst: async () => null,
@@ -54,6 +72,7 @@ vi.mock("@/lib/db", () => {
 });
 
 import { check } from "@/lib/umiApply";
+import { targetOf } from "@/lib/umiChanges";
 
 beforeEach(() => {
   store.settings = { heroHeadline: "I breathe *life* into brands.", confirmVisitor: false, instagram: null };
@@ -89,6 +108,82 @@ describe("Umi's changes: checked like the admin forms, and undoable", () => {
     expect(store.settings.heroImageId).toBe("m-old");
     await expect(check({ kind: "image", use: "everywhere", media: "m-new" })).rejects.toThrow();
     await expect(check({ kind: "image", use: "hero", media: "nope" })).rejects.toThrow(/picture/);
+  });
+
+  it("adds a new piece from a photo she shared, at the end of its room, and Undo removes it", async () => {
+    const c = await check({
+      kind: "newWork",
+      room: "studio",
+      media: "m-shared",
+      title: "Lumière Glow",
+      category: "Beauty",
+    });
+    expect(c.proposal).toMatchObject({
+      label: "New piece in The Studio",
+      after: "Lumière Glow · Beauty",
+      image: { src: "/m-shared.webp" },
+    });
+    const undo = await c.run();
+    const added = store.works.at(-1)!;
+    expect(added).toMatchObject({
+      roomId: "r1",
+      title: "Lumière Glow",
+      slug: "lumiere-glow",
+      mediaType: "IMAGE",
+      mediaId: "m-shared",
+      order: 3,
+      visible: true,
+      meta: { addedByUmi: true },
+    });
+    expect(undo).toEqual({ kind: "unaddWork", work: added.id });
+    // the chat's snap shows that room's page
+    expect(c.proposal.view).toBe("/work/studio");
+    await (await check(undo!)).run();
+    expect(store.works.map((w) => w.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("adds a video with its poster frame, and never removes pieces it didn't add", async () => {
+    const c = await check({
+      kind: "newWork",
+      room: "studio",
+      media: "v-reel",
+      poster: "m-frame",
+      title: "Morning ritual",
+      hook: "I stopped using foundation.",
+    });
+    expect(c.proposal.image).toEqual({ src: "/m-frame.webp" });
+    await c.run();
+    expect(store.works.at(-1)).toMatchObject({
+      mediaType: "VIDEO",
+      posterId: "m-frame",
+      hook: "I stopped using foundation.",
+    });
+    await expect(check({ kind: "unaddWork", work: "a" })).rejects.toThrow(/only undo pieces I added/);
+    await expect(check({ kind: "newWork", room: "nowhere", media: "m1", title: "X" })).rejects.toThrow(
+      /room/,
+    );
+    await expect(check({ kind: "newWork", room: "studio", media: "gone", title: "X" })).rejects.toThrow(
+      /file/,
+    );
+  });
+
+  it("knows where each change shows, for the snap, and which changes are alternatives", async () => {
+    expect((await check({ kind: "words", field: "heroHeadline", value: "Hello *you*." })).proposal.view).toBe(
+      "/",
+    );
+    expect(
+      (await check({ kind: "words", field: "contactHeadline", value: "Let’s talk." })).proposal.view,
+    ).toBe("/#commission");
+    expect(
+      (await check({ kind: "room", room: "studio", field: "headline", value: "New" })).proposal.view,
+    ).toBe("/#studio");
+    expect(
+      (await check({ kind: "setting", field: "seoTitle", value: "Caitly" })).proposal.view,
+    ).toBeUndefined();
+    const a = { kind: "words", field: "heroHeadline", value: "One" } as const;
+    const b = { kind: "words", field: "heroHeadline", value: "Two" } as const;
+    expect(targetOf(a)).toBe(targetOf(b));
+    expect(targetOf(a)).not.toBe(targetOf({ kind: "words", field: "statement", value: "One" }));
   });
 
   it("changes a headline, shows before → after, and undoes it", async () => {

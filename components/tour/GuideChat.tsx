@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,12 +10,20 @@ import {
   forgetUmiAnswer,
   previewUmiChange,
   umiHasAi,
+  umiAbilities,
 } from "@/app/admin/actions/umi";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
+import { canListen, listen, wakeVoice, type Listening } from "@/components/umi/voice";
+import { MAX_SHARE, shareFile, type Shared } from "@/components/umi/files";
+import { SITE_CHANGED, Snap } from "@/components/umi/Snap";
 import "./tour.css";
+
+const VoiceChat = dynamic(() => import("@/components/umi/VoiceChat").then((m) => m.VoiceChat), {
+  ssr: false,
+});
 
 /** topics: "all" shows the groups; a group id shows that group's questions */
 type Msg = {
@@ -33,7 +42,12 @@ type Msg = {
   proposals?: Proposal[];
   problems?: string[];
   topics?: "all" | GuideCat;
+  /** photos and videos she shared (saved to her media) */
+  files?: Shared[];
 };
+
+/** A file being shared: uploading, then ready to send */
+type Sharing = { key: number; name: string; video: boolean; progress: number; shared?: Shared };
 
 /**
  * Umi's guidebook, as a small chat: pick a group and a question, or type
@@ -82,6 +96,18 @@ export default function GuideChat({
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const n = useRef(msgs.length);
+  // Files to send (uploading as soon as she picks them), her voice, and voice chat
+  const [sharing, setSharing] = useState<Sharing[]>([]);
+  const [picNote, setPicNote] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [voice, setVoice] = useState<{ hear: boolean; speak: boolean; storage: "blob" | "local" } | null>(
+    null,
+  );
+  const uploading = sharing.some((f) => !f.shared);
+  const ready = sharing.flatMap((f) => (f.shared ? [f.shared] : []));
+  const [dictating, setDictating] = useState<Listening | null>(null);
+  const [talking, setTalking] = useState(false);
+  const canTalk = inApp && !!voice && canListen(voice.hear);
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -111,6 +137,9 @@ export default function GuideChat({
     umiHasAi()
       .then(setAi)
       .catch(() => setAi(false));
+    umiAbilities()
+      .then(setVoice)
+      .catch(() => setVoice(null));
   }, []);
 
   // Opened from "Write with Umi": ask straight away, once we know whether the AI is on
@@ -145,15 +174,51 @@ export default function GuideChat({
   const openCat = (c: (typeof CATS)[number]) =>
     say(c.label, { text: `Here’s what I can help with in ${c.label}:` }, { topics: c.id });
 
-  // Free-form questions: Umi's AI when it's on (with the chat so far), else the guidebook
-  const askFree = async (text: string) => {
-    if (!ai) return ask(text, answer(text));
-    const history = [...msgs, { id: -1, from: "you" as const, text }]
-      .filter((m) => m.text && !m.topics)
-      .map((m) => ({ from: m.from, text: m.text! }));
-    setMsgs((m) => [...m, { id: n.current++, from: "you", text }]);
+  // Free-form questions: Umi's AI when it's on (with the chat so far), else the guidebook.
+  // Resolves to what Umi said (for voice chat).
+  const askFree = async (
+    text: string,
+    o: { files?: Shared[]; voice?: boolean; auto?: boolean } = {},
+  ): Promise<string | null> => {
+    const files = o.files?.length ? o.files : undefined;
+    if (!ai && files) {
+      setMsgs((m) => [
+        ...m,
+        { id: n.current++, from: "you", text: text || undefined, files },
+        {
+          id: n.current++,
+          from: "umi",
+          text: "I’d love to see it, but my AI helpers aren’t switched on yet. It’s saved in your media, so you can add it in Work for now. Ask your developer to add an AI key, and I’ll be ready.",
+        },
+      ]);
+      return null;
+    }
+    if (!ai) {
+      ask(text, answer(text));
+      return null;
+    }
+    const mine: Msg = {
+      id: n.current++,
+      from: "you",
+      text: text || undefined,
+      ...(files ? { files } : {}),
+    };
+    const history = [...msgs, mine]
+      .filter((m) => (m.text || m.files) && !m.topics)
+      .map((m) => ({
+        from: m.from,
+        // what Umi changed (and whether it's still on), so "tweak it" and "put it back" work
+        text: (m.text ?? "") + changesNote(m.proposals),
+        ...(m.files
+          ? {
+              images: m.files.map((f) => f.eye || f.thumb).filter(Boolean),
+              media: m.files.map((f) => ({ id: f.id, name: f.name, poster: f.poster })),
+            }
+          : {}),
+      }));
+    setMsgs((m) => [...m, mine]);
     setTyping(true);
-    const reply = await askUmiAction(history).catch(() => null);
+    const reply = await askUmiAction(history, { voice: o.voice, auto: o.auto }).catch(() => null);
     setTyping(false);
     if (!reply) {
       // the AI couldn't answer just now: fall back to the guidebook
@@ -165,7 +230,7 @@ export default function GuideChat({
           : { id: n.current++, from: "umi", text: "I couldn’t think just now. Here’s what I can help with:" },
         ...(entry ? [] : [{ id: n.current++, from: "umi" as const, topics: "all" as const }]),
       ]);
-      return;
+      return null;
     }
     const acts = reply.topic ? GUIDE.find((g) => g.id === reply.topic) : undefined;
     setMsgs((m) => [
@@ -181,6 +246,49 @@ export default function GuideChat({
         problems: reply.problems,
       },
     ]);
+    return reply.text;
+  };
+
+  // The mic: tap to talk, tap again (or pause) to finish; her words land in the box
+  const dictate = () => {
+    if (dictating) return dictating.stop();
+    if (!voice) return;
+    const before = q;
+    const l = listen({
+      hear: voice.hear,
+      auto: true,
+      onWords: (w) => setQ(before ? `${before} ${w}` : w),
+      onProblem: setPicNote,
+    });
+    setDictating(l);
+    void l.result.then((text) => {
+      setDictating(null);
+      if (text) setQ(before ? `${before} ${text}` : text);
+      input.current?.focus();
+    });
+  };
+
+  // Each file uploads to her media straight away, so it's ready when she sends
+  const choose = (list: FileList | null) => {
+    if (!list?.length || !voice) return;
+    setPicNote(null);
+    const room = MAX_SHARE - sharing.length;
+    if (list.length > room) setPicNote(`Up to ${MAX_SHARE} at a time: send these, then the rest.`);
+    for (const file of Array.from(list).slice(0, Math.max(0, room))) {
+      const key = n.current++;
+      setSharing((s) => [...s, { key, name: file.name, video: file.type.startsWith("video/"), progress: 0 }]);
+      const set = (patch: Partial<Sharing>) =>
+        setSharing((s) => s.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+      shareFile(file, voice.storage, (p) => set({ progress: p }))
+        .then((shared) => set({ shared, progress: 100 }))
+        .catch((e: unknown) => {
+          setSharing((s) => s.filter((f) => f.key !== key));
+          setPicNote(
+            e instanceof Error && e.message ? e.message : "That upload didn’t work. Please try again.",
+          );
+        });
+    }
+    input.current?.focus();
   };
 
   const ask = (text: string, entry: GuideEntry | null) => {
@@ -285,9 +393,47 @@ export default function GuideChat({
             </div>
           ) : (
             <div key={m.id} className={`sg-msg from-${m.from}`}>
+              {!!m.files?.length && (
+                <div className="sg-shared-row">
+                  {m.files.map((f) =>
+                    f.thumb ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={f.id}
+                        src={f.thumb}
+                        alt={f.kind === "VIDEO" ? "The video you shared" : "The picture you shared"}
+                        className={`sg-shared${f.kind === "VIDEO" ? " is-video" : ""}`}
+                      />
+                    ) : (
+                      <span key={f.id} className="sg-shared is-file">
+                        ▶ {f.name}
+                      </span>
+                    ),
+                  )}
+                </div>
+              )}
               {m.text && <p className="sg-text">{m.text}</p>}
               {m.proposals?.map((p, i) => (
-                <ChangeCard key={i} p={p} n={m.proposals!.length > 1 ? i + 1 : 0} />
+                <ChangeCard
+                  key={i}
+                  p={p}
+                  n={m.proposals!.length > 1 && !m.proposals!.some((x) => x.done) ? i + 1 : 0}
+                  onState={(state, undo) =>
+                    setMsgs((all) =>
+                      all.map((x) =>
+                        x.id === m.id && x.proposals
+                          ? {
+                              ...x,
+                              proposals: x.proposals.map((y, j) => (j === i ? { ...y, state, undo } : y)),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              ))}
+              {snapsOf(m.proposals).map((path) => (
+                <Snap key={path} path={path} />
               ))}
               {!!m.problems?.length && (
                 <p className="sg-note">I couldn’t prepare everything: {m.problems.join(" ")}</p>
@@ -335,16 +481,76 @@ export default function GuideChat({
           </div>
         )}
       </div>
+      {(sharing.length > 0 || picNote) && (
+        <div className="sg-attach">
+          {sharing.map((f) => (
+            <span key={f.key} className={`sg-attach-pic${f.shared ? "" : " is-loading"}`}>
+              {f.shared?.thumb ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={f.shared.thumb}
+                  alt={f.video ? "The video you’re sending" : "The picture you’re sending"}
+                />
+              ) : (
+                <span className="sg-attach-wait" role="status" aria-label={`Uploading ${f.name}`}>
+                  {f.shared ? "▶" : `${Math.round(f.progress)}%`}
+                </span>
+              )}
+              {f.shared && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${f.name}`}
+                  onClick={() => setSharing((s) => s.filter((x) => x.key !== f.key))}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          {picNote && <p className="sg-note">{picNote}</p>}
+        </div>
+      )}
       <form
-        className="sg-ask"
+        className={`sg-ask${voice ? " has-tools" : ""}`}
         onSubmit={(e) => {
           e.preventDefault();
           const text = q.trim();
-          if (!text) return;
+          if (uploading) return setPicNote("One moment, it’s still uploading…");
+          if (!text && !ready.length) return;
+          dictating?.cancel();
           setQ("");
-          void askFree(text);
+          setSharing([]);
+          setPicNote(null);
+          void askFree(text, { files: ready, auto: true });
         }}
       >
+        {voice && (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*,video/mp4,video/webm,video/quicktime"
+              multiple
+              hidden
+              onChange={(e) => {
+                choose(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="sg-tool"
+              aria-label="Add a picture"
+              onClick={() => picker.current?.click()}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <rect x="3.5" y="5" width="17" height="14" rx="3" />
+                <circle cx="9" cy="10" r="1.8" />
+                <path d="m5 17 4.5-4.5 3 3 2.5-2.5L19 17" />
+              </svg>
+            </button>
+          </>
+        )}
         <label className="sr-only" htmlFor="sg-q">
           Ask Umi
         </label>
@@ -353,13 +559,60 @@ export default function GuideChat({
           id="sg-q"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={ai ? "Ask me anything, or ask me to do it…" : "Ask me how to…"}
+          placeholder={
+            dictating
+              ? "Listening…"
+              : sharing.length
+                ? "Ask me about it, or what to do with it…"
+                : ai
+                  ? "Ask me anything, or ask me to do it…"
+                  : "Ask me how to…"
+          }
           autoComplete="off"
         />
-        <button type="submit" aria-label="Ask">
-          ↑
-        </button>
+        {canTalk && (
+          <button
+            type="button"
+            className={`sg-tool${dictating ? " is-on" : ""}`}
+            aria-label={dictating ? "Stop listening" : "Speak instead of typing"}
+            aria-pressed={!!dictating}
+            onClick={dictate}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <rect x="9" y="3.5" width="6" height="11" rx="3" />
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" />
+            </svg>
+          </button>
+        )}
+        {canTalk && ai && !q.trim() && !sharing.length ? (
+          <button
+            type="button"
+            className="sg-voice"
+            aria-label="Voice chat with Umi"
+            onClick={() => {
+              dictating?.cancel();
+              wakeVoice(); // from this tap, so phones let Umi speak
+              setTalking(true);
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M5 10v4M9 7v10M13 4.5v15M17 8v8M21 11v2" />
+            </svg>
+          </button>
+        ) : (
+          <button type="submit" aria-label="Ask">
+            ↑
+          </button>
+        )}
       </form>
+      {talking && voice && (
+        <VoiceChat
+          hear={voice.hear}
+          serverVoice={voice.speak}
+          ask={(text) => askFree(text, { voice: true, auto: true })}
+          onClose={() => setTalking(false)}
+        />
+      )}
     </div>
   );
 }
@@ -369,10 +622,25 @@ export default function GuideChat({
  * Not this. After Apply it's live, with Undo. The field on the page she's on
  * (if any) is updated too, so a later Save there doesn't put the old text back.
  */
-function ChangeCard({ p, n }: { p: Proposal; n: number }) {
+function ChangeCard({
+  p,
+  n,
+  onState,
+}: {
+  p: Proposal;
+  n: number;
+  /** tells the chat, so Umi knows what's on her site now (and her history keeps it) */
+  onState?: (state: NonNullable<Proposal["state"]>, undo: UmiChange | null) => void;
+}) {
   const router = useRouter();
-  const [state, setState] = useState<"ready" | "working" | "done" | "undone" | "dismissed">("ready");
-  const [undo, setUndo] = useState<UmiChange | null>(null);
+  const [state, setStateOnly] = useState<"ready" | "working" | "done" | "undone" | "dismissed">(
+    p.state ?? (p.done ? "done" : "ready"),
+  );
+  const [undo, setUndo] = useState<UmiChange | null>(p.undo ?? null);
+  const setState = (s: typeof state, u = undo) => {
+    setStateOnly(s);
+    if (s !== "working") onState?.(s, u);
+  };
   const [error, setError] = useState<string | null>(null);
 
   const sync = (value: unknown) => {
@@ -383,17 +651,18 @@ function ChangeCard({ p, n }: { p: Proposal; n: number }) {
   };
   const apply = async (change: UmiChange, next: "done" | "undone") => {
     const was = state;
-    setState("working");
+    setStateOnly("working");
     setError(null);
     const r = await applyUmiChange(change).catch(() => null);
     if (!r || !r.ok) {
       setError(r && !r.ok ? r.message : "That didn’t work. Please try again.");
-      setState(was);
+      setStateOnly(was);
       return;
     }
     if (next === "done") setUndo(r.undo);
     sync("value" in change ? change.value : undefined);
-    setState(next);
+    setState(next, next === "done" ? r.undo : undo);
+    dispatchEvent(new Event(SITE_CHANGED)); // the snaps reload
     router.refresh();
   };
   const preview = async () => {
@@ -462,11 +731,34 @@ function ChangeCard({ p, n }: { p: Proposal; n: number }) {
             </Link>
           </>
         ) : (
-          <span className="sg-done">↺ Undone</span>
+          <>
+            <span className="sg-done">↺ Undone</span>
+            <button type="button" className="sg-go is-light" onClick={() => apply(p.change, "done")}>
+              Redo
+            </button>
+          </>
         )}
       </div>
     </div>
   );
+}
+
+/** What Umi's changes in a message did, for the AI's view of the chat */
+function changesNote(proposals: Proposal[] | undefined): string {
+  if (!proposals?.length) return "";
+  const lines = proposals.map((p) => {
+    const st = p.state ?? (p.done ? "done" : "ready");
+    const what =
+      st === "done" ? "Done" : st === "undone" ? "Undone" : st === "dismissed" ? "Not wanted" : "Offered";
+    return `- ${what}: ${p.label}: ${p.before} → ${p.after}`;
+  });
+  return `\n[Changes on her site:\n${lines.join("\n")}]`;
+}
+
+/** The pages to snap for a message: where its applied changes show (two at most) */
+function snapsOf(proposals: Proposal[] | undefined): string[] {
+  const live = (proposals ?? []).filter((p) => p.view && (p.state ?? (p.done ? "done" : "ready")) === "done");
+  return [...new Set(live.map((p) => p.view!))].slice(0, 2);
 }
 
 /** *word* shows as gold italic, as it will on the site */
@@ -484,6 +776,8 @@ function toSaved(m: Msg): SavedMessage {
   if (m.problems?.length) data.problems = m.problems;
   if (m.ai) data.ai = true;
   if (m.memoryId) data.memoryId = m.memoryId;
+  // her files, without what Umi looked at (the thumbnail is enough later)
+  if (m.files?.length) data.files = m.files.map((f) => ({ ...f, eye: undefined }));
   return {
     from: m.from,
     text: m.text ?? "",
@@ -507,5 +801,13 @@ function fromSaved(m: SavedMessage, id: number): Msg {
     problems: Array.isArray(d.problems) ? (d.problems as string[]) : undefined,
     ai: d.ai === true,
     memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
+    // files from an earlier chat: shown, and still there for Umi to use
+    ...(Array.isArray(d.files)
+      ? {
+          files: (d.files as Shared[])
+            .filter((f) => f && typeof f.id === "string")
+            .map((f) => ({ ...f, thumb: typeof f.thumb === "string" ? f.thumb : "", eye: "" })),
+        }
+      : {}),
   };
 }

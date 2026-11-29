@@ -153,7 +153,7 @@ function builder(gsap: G) {
   let n = 0;
   let off = false; // tests turn building off, as they do the assembly
   try {
-    off = JSON.parse(sessionStorage.getItem("atelier-seen") || "[]") === "*";
+    off = JSON.parse(sessionStorage.getItem("atelier-seen") || "[]") === "*" || self !== top;
   } catch {}
   return (pieces: HTMLElement[], gap: number) => {
     const now = gsap.ticker.time;

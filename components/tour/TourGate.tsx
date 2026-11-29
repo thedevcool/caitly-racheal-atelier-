@@ -19,7 +19,8 @@ export function TourGate() {
   useEffect(() => {
     const check = () => {
       const t = readTour();
-      setOn(t && !path.startsWith("/admin/login") ? (t.s ?? 0) : null);
+      // never inside a snap of the site (a frame in Umi's chat)
+      setOn(t && !path.startsWith("/admin/login") && self === top ? (t.s ?? 0) : null);
     };
     check();
     addEventListener(TOUR_EVENT, check);

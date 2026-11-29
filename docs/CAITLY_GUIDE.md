@@ -6,11 +6,13 @@ Everything on your website can be changed from your **admin**, on your phone or 
 
 **Meet Umi.** The first time you sign in, a little gold guide called Umi (우미, "grace") walks you through your website and then every part of your admin. Tap **Next** to follow along, or **Skip tour** any time. Afterwards, tap the **bulb** at the top of your admin to replay the tour or to ask Umi how to do something.
 
-**Umi can do it for you.** Tap the bulb and tell Umi what you'd like, like "change my headline to…" or "write three options for my Studio description". Umi prepares it, shows you before and after, and nothing changes until you tap **Apply** (with **Undo** if you change your mind). Beside text boxes, **✦ Write with Umi** writes options in your brand's voice. When you upload a picture, Umi writes its description for you and suggests a title.
+**Umi can do it for you.** Tap the bulb and tell Umi what you'd like, like "change my headline to…" or "write three options for my Studio description". Umi does it straight away and shows you the before and after, with a live **snap** of that part of your site (tap **Open it** to see the whole page). Then just tell Umi "perfect", or what to tweak, and it changes it again. **Undo** on the card (or "put it back") takes it back. Beside text boxes, **✦ Write with Umi** writes options in your brand's voice, and you tap **Apply** on the one you love. When you upload a picture, Umi writes its description for you and suggests a title.
 
 **Umi can paint pictures and help you reply.** Ask Umi for a new picture (like "a new hero picture: ivory silk in morning light") and you'll see it before anything changes. On an enquiry, tap **Draft a reply** and Umi writes a reply in your voice for you to edit and send from your own email.
 
 **The Umi app.** Tap **✦ Umi app** on your Dashboard (or open your site address with /chat). Inside, ☰ keeps all your chats, and **Tools** opens **My Portfolio** or **CaitlyGen**. To put Umi on your phone, tap ☰ then **Get the Umi app** (on iPhone: Share → Add to Home Screen).
+
+**Show Umi your work, or just talk.** Tap the **picture button** (in the Umi app or the bulb's chat) to share up to 4 photos or videos and talk about them. Umi can put them on your site for you: say “add these to my Shopfront”, “add this reel to the Screening Room” or “use this as my hero picture”, and Umi adds them and shows you a snap (**Undo** takes a piece back off). Tap the **microphone** to speak instead of typing. When the box is empty, tap the **sound waves** for voice chat: Umi listens, answers out loud in a calm voice, and listens again; tap Umi to finish talking or to interrupt. The first time, allow the microphone.
 
 ---
 

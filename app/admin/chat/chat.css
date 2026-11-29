@@ -647,3 +647,129 @@
     opacity: 0.6;
   }
 }
+
+/* Picture and mic buttons: components/tour/tour.css (the bulb chat has them too) */
+.sg.is-app .sg-attach {
+  background: #f6f1e8;
+}
+
+/* Voice chat: Umi listens and answers out loud */
+.uv {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  background: radial-gradient(120% 80% at 50% 35%, #2a2219 0%, #0b0b0c 70%);
+  color: #ede6da;
+  text-align: center;
+  animation: uv-in 0.35s ease both;
+}
+@keyframes uv-in {
+  from {
+    opacity: 0;
+  }
+}
+.uv-state {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d4b47a;
+}
+.uv-orb {
+  --lv: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 220px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(226, 196, 141, 0.16), rgba(226, 196, 141, 0) 70%);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.uv-orb:disabled {
+  cursor: progress;
+}
+.uv-ring {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(212, 180, 122, 0.55);
+  transform: scale(calc(1 + var(--lv) * 0.28));
+  transition: transform 0.12s ease-out;
+}
+.uv-ring.is-2 {
+  inset: 0;
+  opacity: 0.35;
+  transform: scale(calc(1 + var(--lv) * 0.45));
+}
+.uv-orb.is-thinking .uv-ring {
+  border-style: dashed;
+  animation: uv-spin 6s linear infinite;
+}
+.uv-orb.is-speaking .uv-ring {
+  animation: uv-breathe 2.6s ease-in-out infinite;
+}
+.uv-orb.is-paused {
+  opacity: 0.75;
+}
+@keyframes uv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes uv-breathe {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.6;
+  }
+}
+.uv-words {
+  width: 100%;
+  max-width: 560px;
+  min-height: 96px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.uv-words p {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+.uv-you {
+  color: rgba(237, 230, 218, 0.66);
+  font-size: 15px;
+}
+.uv-umi {
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 22px;
+}
+.uv-problem {
+  color: #f0b4a6;
+  font-size: 14px;
+}
+.uv-end {
+  min-height: 48px;
+  padding: 0 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(237, 230, 218, 0.3);
+  background: transparent;
+  color: #ede6da;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .uv,
+  .uv-ring,
+  .sg-ask .sg-tool.is-on {
+    animation: none !important;
+    transition: none !important;
+  }
+}

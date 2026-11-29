@@ -4,12 +4,16 @@ import { publish, requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { startDraft } from "@/lib/draft";
 import { check, siteState } from "@/lib/umiApply";
-import { ACTION_WORDS, type Proposal, type UmiChange } from "@/lib/umiChanges";
+import { ACTION_WORDS, targetOf, type Proposal, type UmiChange } from "@/lib/umiChanges";
 import { headers } from "next/headers";
 import { askClaude, claudeOn } from "@/lib/umiClaude";
+import { canHear, canSpeak } from "@/lib/umiVoice";
+import { storageMode } from "@/lib/mediaSave";
 import { canPaint, paint, savePainted, type Aspect } from "@/lib/umiImage";
 import {
   describeImage,
+  isImage,
+  lastImage,
   providers,
   rotate,
   type ChatTurn,
@@ -40,22 +44,45 @@ export async function umiHasAi(): Promise<boolean> {
 }
 
 /**
+ * What the chat can do: write down what she says (server), speak in Umi's own
+ * calm voice, and where files she shares are uploaded.
+ */
+export async function umiAbilities(): Promise<{ hear: boolean; speak: boolean; storage: "blob" | "local" }> {
+  await requireAdmin();
+  return { hear: canHear(), speak: canSpeak(), storage: storageMode() };
+}
+
+/**
  * Ask Umi. Order: Umi's own memory (if it's confident) → Gemini → Groq →
  * OpenRouter (silently, first good answer wins, and Umi learns it) → Umi's
  * best guess. Null means "use the written guidebook".
  */
-export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | null> {
+export async function askUmiAction(
+  history: ChatTurn[],
+  /** `auto`: apply what she asks for straight away (she can Undo); otherwise she taps Apply */
+  opts: { voice?: boolean; auto?: boolean } = {},
+): Promise<UmiAnswer | null> {
   await requireAdmin();
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
-  const turns = history
+  const all: ChatTurn[] = history
     .filter((t) => t && (t.from === "you" || t.from === "umi") && typeof t.text === "string")
-    .map((t) => ({ from: t.from, text: t.text.slice(0, 1500) }));
+    .map((t) => {
+      const images = t.from === "you" && Array.isArray(t.images) ? t.images.filter(isImage).slice(0, 4) : [];
+      return { from: t.from, text: t.text.slice(0, 1500), ...(images.length ? { images } : {}) };
+    });
+  // only the latest pictures travel with the conversation
+  const pic = lastImage(all);
+  const turns = all.map((t, i) => (i === pic || !t.images ? t : { from: t.from, text: t.text }));
   const last = turns.at(-1);
   if (!last || last.from !== "you") return null;
   const earlier = turns.slice(0, -1).filter((t) => t.from === "you").length;
   // "Do this for me" and "write me…" depend on the site as it is now: Umi's own
   // model never replays those, they're only examples for the free models
   const doing = ACTION_WORDS.test(last.text);
+  // Files she shared in this chat (already uploaded to her media): Umi is told
+  // their ids so it can put them on her site. Answers about them can't be reused.
+  const files = await sharedFiles(history);
+  const seeing = pic >= 0 || !!files;
 
   // What Umi has learned, most similar first: Claude's answers become examples
   // for the free models, and the best plain answer is Umi's own fallback
@@ -67,10 +94,21 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
     .filter((r) => r.memory.source === "claude" && r.score >= 0.2)
     .slice(0, 4)
     .map((r) => ({ question: r.memory.question, answer: r.memory.answer }));
-  const best = earlier === 0 && !doing ? ranked.find((r) => !r.memory.doing) : undefined;
+  const best = earlier === 0 && !doing && !seeing ? ranked.find((r) => !r.memory.doing) : undefined;
 
   // 1. Claude (while there are credits) → 2. the free models, taught by Claude's examples
-  const rotated = await rotate(turns, undefined, doing ? await siteState() : undefined, undefined, examples);
+  const rotated = await rotate(
+    turns,
+    undefined,
+    doing || files ? await siteState() : undefined,
+    undefined,
+    examples,
+    {
+      voice: opts.voice === true,
+      files,
+      auto: opts.auto === true,
+    },
+  );
   // Every answer gets Show me how / Take me there: if the provider named no topic, Umi picks the closest
   const out = rotated && { ...rotated, topic: rotated.topic ?? closestTopic(last.text, rotated.text) };
   if (out) {
@@ -78,6 +116,8 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
     const proposals: Proposal[] = [];
     const problems: string[] = [];
     for (const raw of out.changes) {
+      // undoing a new piece is only ever Undo's job
+      if ((raw as { kind?: unknown })?.kind === "unaddWork") continue;
       try {
         proposals.push((await check(raw)).proposal);
       } catch (e) {
@@ -88,7 +128,8 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
     for (const raw of out.images) {
       const img = raw as { use?: unknown; prompt?: unknown; alt?: unknown; aspect?: unknown };
       const use = typeof img.use === "string" ? img.use : "";
-      if (typeof img.prompt !== "string" || !/^(hero|contact|share|work:[\w-]+)$/.test(use)) continue;
+      if (typeof img.prompt !== "string" || !/^(hero|contact|share|work:[\w-]+|new:[\w-]+)$/.test(use))
+        continue;
       if (!canPaint()) {
         problems.push("I can’t paint pictures yet: ask your developer to switch on an image service.");
         continue;
@@ -96,7 +137,7 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
       const aspect = (
         ["16:9", "4:5", "1:1", "9:16"].includes(img.aspect as string)
           ? img.aspect
-          : use.startsWith("work:")
+          : use.startsWith("work:") || use.startsWith("new:")
             ? "4:5"
             : "16:9"
       ) as Aspect;
@@ -109,14 +150,52 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
       }
       try {
         const media = await savePainted(painted.data, typeof img.alt === "string" ? img.alt : "");
-        proposals.push((await check({ kind: "image", use, media: media.id })).proposal);
+        const named = img as { title?: unknown; category?: unknown };
+        proposals.push(
+          (
+            await check(
+              use.startsWith("new:")
+                ? {
+                    kind: "newWork",
+                    room: use.slice(4),
+                    media: media.id,
+                    title:
+                      typeof named.title === "string" && named.title.trim()
+                        ? named.title
+                        : media.alt || "New piece",
+                    category: typeof named.category === "string" ? named.category : undefined,
+                  }
+                : { kind: "image", use, media: media.id },
+            )
+          ).proposal,
+        );
       } catch (e) {
         problems.push(e instanceof Error ? e.message : "I couldn’t save that picture.");
       }
     }
+    // She asked Umi to do it: Umi applies each change straight away (the first
+    // of any alternatives for the same thing; the others stay as options), and
+    // she checks it in the snap. Undo is on every card.
+    if (opts.auto && proposals.length) {
+      const seen = new Set<string>();
+      let changed = false;
+      for (let i = 0; i < proposals.length; i++) {
+        const key = targetOf(proposals[i].change);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        try {
+          const undo = await (await check(proposals[i].change)).run();
+          proposals[i] = { ...proposals[i], done: true, undo, state: "done" };
+          changed = true;
+        } catch (e) {
+          problems.push(e instanceof Error ? e.message : "One change didn’t work.");
+        }
+      }
+      if (changed) publish();
+    }
     // Umi learns every clear answer, above all Claude's: they teach the free models later
     let memoryId: string | undefined;
-    if (learnable(last.text, earlier) && (out.by === "claude" || !doing)) {
+    if (!seeing && !opts.voice && learnable(last.text, earlier) && (out.by === "claude" || !doing)) {
       const saved = await db.umiMemory.create({
         data: {
           question: last.text,
@@ -141,6 +220,34 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
     return { text: best.memory.answer, topic, by: "umi", memoryId: best.memory.id };
   }
   return null;
+}
+
+/**
+ * The files she shared in this chat, as Umi is told them: only media that
+ * really exists (ids from the browser are never trusted as they are).
+ */
+async function sharedFiles(history: ChatTurn[]): Promise<string | undefined> {
+  const wanted = history
+    .filter((t) => t?.from === "you" && Array.isArray(t.media))
+    .flatMap((t) => t.media!)
+    .filter((m) => m && typeof m.id === "string")
+    .slice(-12);
+  if (!wanted.length) return undefined;
+  const ids = [
+    ...new Set(wanted.flatMap((m) => [m.id, ...(typeof m.poster === "string" ? [m.poster] : [])])),
+  ];
+  const found = new Map((await db.media.findMany({ where: { id: { in: ids } } })).map((m) => [m.id, m]));
+  const lines = wanted.flatMap((m, i) => {
+    const media = found.get(m.id);
+    if (!media) return [];
+    const poster = typeof m.poster === "string" && found.get(m.poster)?.kind === "IMAGE" ? m.poster : null;
+    const size = media.width && media.height ? ` ${media.width}×${media.height}` : "";
+    const name = typeof m.name === "string" ? ` "${m.name.slice(0, 80).replace(/["\n]/g, "")}"` : "";
+    return [
+      `${i + 1}. media "${media.id}": ${media.kind === "VIDEO" ? "video" : "photo"}${name}${size}${poster ? `, poster "${poster}"` : ""}`,
+    ];
+  });
+  return lines.length ? lines.join("\n") : undefined;
 }
 
 /** "Not right?": Umi forgets that answer, so the next time it asks the providers afresh. */

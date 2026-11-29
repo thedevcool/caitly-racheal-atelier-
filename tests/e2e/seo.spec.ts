@@ -23,7 +23,8 @@ test("robots, sitemap, share image and structured data", async ({ page, request 
 test("security headers are set", async ({ request }) => {
   const res = await request.get("/");
   const h = res.headers();
-  expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
-  expect(h["x-frame-options"]).toBe("DENY");
+  // only the site itself may frame its pages (Umi's snaps in the chat); no other site can
+  expect(h["content-security-policy"]).toContain("frame-ancestors 'self'");
+  expect(h["x-frame-options"]).toBe("SAMEORIGIN");
   expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
 });

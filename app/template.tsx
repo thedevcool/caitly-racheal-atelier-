@@ -27,7 +27,13 @@ export default function Template({ children }: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     if (!animate) return;
     const d = document.documentElement;
-    if (!d.classList.contains("motion") || d.dataset.motion === "paused" || path.startsWith("/admin")) return;
+    if (
+      !d.classList.contains("motion") ||
+      d.dataset.motion === "paused" ||
+      path.startsWith("/admin") ||
+      self !== top // a snap in Umi's chat: shown as it is, straight away
+    )
+      return;
     try {
       if (JSON.parse(sessionStorage.getItem("atelier-seen") || "[]") === "*") return; // tests
     } catch {}

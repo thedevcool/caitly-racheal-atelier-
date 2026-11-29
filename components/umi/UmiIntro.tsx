@@ -16,13 +16,13 @@ const CARDS: Card[] = [
   },
   {
     title: "Ask me anything",
-    text: "Your portfolio, your brand, UGC ideas, hooks, scripts, captions, prices, plans… or just a chat.",
+    text: "Your portfolio, your brand, UGC ideas, scripts, captions… Show me a picture, or tap the mic and just talk to me.",
     icon: "💬",
     tone: "rose",
   },
   {
     title: "I can do it for you",
-    text: "Tell me what to change on your site, and I’ll get it ready. You tap Apply, and Undo if you change your mind. I can even paint pictures.",
+    text: "Tell me what to change on your site and I’ll do it, then show you a snap to check. Perfect, or a tweak? Just say. I can even paint pictures.",
     icon: "🪄",
     tone: "gold",
   },

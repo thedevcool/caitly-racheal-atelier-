@@ -45,6 +45,33 @@ test("a chat is saved to her history, and reopens as it was", async ({ page }) =
   await expect(page.getByText("Turn on Published and tap Save package.")).toBeVisible();
 });
 
+test("she can show Umi a picture, and it stays in the chat", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  await page.locator('.sg-ask input[type="file"]').setInputFiles("public/umi/umi-512.png");
+  await expect(page.getByRole("img", { name: "The picture you’re sending" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Ask Umi" }).fill("What do you think of this?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByRole("img", { name: "The picture you shared" })).toBeVisible();
+  // CI has no AI keys: Umi says it can't look yet, kindly
+  await expect(page.getByText(/I’d love to see it/)).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/chat\?c=/, { timeout: 10000 });
+  await page.reload();
+  await expect(page.getByRole("img", { name: "The picture you shared" })).toBeVisible();
+});
+
+test("the microphone and voice chat show only where they can work", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  await expect(page.getByRole("button", { name: "Add a picture" })).toBeVisible();
+  // CI has no AI keys, so there's nobody to talk to yet: no voice chat button
+  await expect(page.getByRole("button", { name: "Voice chat with Umi" })).toHaveCount(0);
+  // the bulb's chat in the admin can take pictures too
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Open your guide" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Add a picture" })).toBeVisible();
+});
+
 test("Tools: My Portfolio opens the admin, CaitlyGen opens her studio", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/chat");

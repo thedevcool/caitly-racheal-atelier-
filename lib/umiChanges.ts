@@ -1,7 +1,8 @@
 /**
  * What Umi may change on Caitly's behalf: a short, safe list. Umi only ever
  * proposes; nothing is saved until she taps Apply, and every change can be
- * undone. Nothing here can delete, or touch passwords, keys or images.
+ * undone. Nothing here can delete (except Undo removing a piece Umi just
+ * added), or touch passwords or keys.
  * (Types and limits only, so the chat can share them; the server applies them
  * in lib/umiApply.ts with the same rules as the admin forms.)
  */
@@ -104,6 +105,24 @@ export const Change = z.discriminatedUnion("kind", [
     poster: z.string().nullable().optional(),
   }),
   z.object({
+    /** a new piece of work in a room, from a file she shared (or a picture Umi painted) */
+    kind: z.literal("newWork"),
+    room: z.string(),
+    media: z.string(),
+    poster: z.string().nullable().optional(),
+    title: z.string(),
+    category: z.string().nullable().optional(),
+    hook: z.string().nullable().optional(),
+    description: z.string().nullable().optional(),
+    externalUrl: z.string().nullable().optional(),
+    featured: z.boolean().optional(),
+  }),
+  z.object({
+    /** Undo for newWork only: removes a piece Umi added (never anything else) */
+    kind: z.literal("unaddWork"),
+    work: z.string(),
+  }),
+  z.object({
     kind: z.literal("testimonial"),
     quote: z.string(),
     name: z.string(),
@@ -126,8 +145,40 @@ export type Proposal = {
   input?: string;
   /** a new picture to look at before applying (and the one it replaces) */
   image?: { src: string; was?: string };
+  /** the public page (and section) where it shows, for the snap in the chat */
+  view?: string;
+  /** Umi already applied it (she asked it to); `undo` takes it back */
+  done?: boolean;
+  undo?: UmiChange | null;
+  /** where the card is now, kept in her chat history */
+  state?: "ready" | "done" | "undone" | "dismissed";
 };
+
+/** Which part of the site a change touches: two changes with the same target are alternatives */
+export function targetOf(c: UmiChange): string {
+  switch (c.kind) {
+    case "words":
+    case "setting":
+      return `${c.kind}:${c.field}`;
+    case "room":
+      return `room:${c.room}:${c.field}`;
+    case "package":
+      return `package:${c.pkg}:${c.field}`;
+    case "work":
+      return `work:${c.work}:${c.field}`;
+    case "moveWork":
+      return `move:${c.work}`;
+    case "image":
+      return `image:${c.use}`;
+    case "newWork":
+      return `new:${c.media}`;
+    case "unaddWork":
+      return `unadd:${c.work}`;
+    case "testimonial":
+      return `testimonial:${c.quote}`;
+  }
+}
 
 /** Requests to do or write something skip Umi's memory: they depend on the site as it is now. */
 export const ACTION_WORDS =
-  /\b(change|set|make|hide|unhide|show|publish|unpublish|turn|move|put|rename|write|rewrite|draft|add|update|edit|replace|shorten|lengthen|improve|fix|create|switch|swap|suggest|give me|ideas?|generate|paint|draw|design|picture|image|photo)\b/i;
+  /\b(change|set|make|hide|unhide|show|publish|unpublish|turn|move|put|rename|write|rewrite|draft|add|update|edit|replace|shorten|lengthen|improve|fix|create|switch|swap|suggest|give me|ideas?|generate|paint|draw|design|picture|image|photo|tweak|twerk|undo|revert|redo|shorter|longer|instead|again|back)\b/i;
