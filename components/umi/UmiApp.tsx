@@ -14,9 +14,13 @@ import { startTour } from "@/lib/tour";
 import { Umi } from "@/components/tour/Umi";
 import { InstallUmi } from "./InstallUmi";
 import { replayIntro, UmiIntro } from "./UmiIntro";
-import { UmiSplash } from "./UmiSplash";
+import { UmiLoading, UmiSplash } from "./UmiSplash";
 
-const GuideChat = dynamic(() => import("@/components/tour/GuideChat"), { ssr: false });
+// while the chat's code loads: Umi, getting ready (never an empty screen)
+const GuideChat = dynamic(() => import("@/components/tour/GuideChat"), {
+  ssr: false,
+  loading: () => <UmiLoading label="Umi is getting ready…" />,
+});
 
 export const CAITLYGEN_URL = "https://caitlygen.getojaa.com";
 
@@ -272,6 +276,18 @@ export function UmiApp({
                         ? "On iPhone, add Umi to your Home Screen first, then open it from there"
                         : "Get told when I reply while you’re away"}
                 </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ua-item"
+                onClick={() => {
+                  setTools(false);
+                  dispatchEvent(new Event("umi-check"));
+                }}
+              >
+                <b>Check Umi’s helpers</b>
+                <span>See which services are working, and why one isn’t</span>
               </button>
               <button type="button" role="menuitem" className="ua-item" onClick={chooseLook}>
                 <b>Appearance: {look === "auto" ? "Match my phone" : look === "night" ? "Night" : "Day"}</b>

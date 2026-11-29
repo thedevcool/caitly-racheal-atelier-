@@ -9,6 +9,7 @@ import { headers } from "next/headers";
 import { askClaude, claudeOn } from "@/lib/umiClaude";
 import { canHear, canSpeak } from "@/lib/umiVoice";
 import { enhance, type Crop } from "@/lib/umiEnhance";
+import { checkHelpers, type Check } from "@/lib/umiHealth";
 import { notify, publicKey, validSubscription } from "@/lib/umiPush";
 import type { Source } from "@/lib/umiClaude";
 import { createHash } from "node:crypto";
@@ -291,6 +292,12 @@ export async function askUmiAction(
   return { ...answer, saved: true };
 }
 
+/** Tools → "Check Umi's helpers": every service Umi relies on, and why one isn't working */
+export async function umiCheckHelpers(): Promise<Check[]> {
+  await requireAdmin();
+  return checkHelpers();
+}
+
 /** Turn notifications on for this device (she allowed them in the browser) */
 export async function umiPushKey(): Promise<string> {
   await requireAdmin();
@@ -436,7 +443,7 @@ async function answerUmi(
       const painted = drawing
         ? await draw(img.prompt, aspect)
         : canPaint()
-          ? await paint(img.prompt, aspect, why)
+          ? await paint(img.prompt, aspect, why, Math.max(15_000, 230_000 - (Date.now() - started)))
           : null;
       if (!painted) {
         problems.push(
