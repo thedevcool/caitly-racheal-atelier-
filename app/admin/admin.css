@@ -70,11 +70,14 @@ body:has(.admin-root) .skip {
   font-family: var(--font-cormorant), serif;
   font-size: 24px;
   font-weight: 500;
+  line-height: 1.05;
   text-decoration: none;
   min-height: 44px;
+  min-width: 0; /* on the narrowest phones the name wraps, the buttons never shrink */
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  column-gap: 6px;
 }
 .a-brand .ko {
   font-size: 13px;
@@ -82,8 +85,78 @@ body:has(.admin-root) .skip {
 }
 .a-top-actions {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
+}
+.a-top-actions > * {
+  flex: none; /* keeps every tap target at 44px or more */
+}
+@media (min-width: 521px) {
+  .a-top-actions {
+    gap: 18px;
+  }
+}
+/* The guide bulb (components/admin/AdminHelp.tsx): glows until the tour is done */
+.a-bulb {
+  position: relative;
+  flex: none; /* never squeezed below 44px on narrow phones */
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    transform 0.25s,
+    border-color 0.25s;
+}
+.a-bulb:hover {
+  border-color: #d4b47a;
+}
+.a-bulb:active {
+  transform: scale(0.94);
+}
+.a-bulb svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.a-bulb .a-bulb-glass {
+  fill: rgba(212, 180, 122, 0.22);
+  transition: fill 0.3s;
+}
+.a-bulb:hover .a-bulb-glass,
+.a-bulb[aria-expanded="true"] .a-bulb-glass {
+  fill: #d4b47a;
+}
+.a-bulb.is-fresh {
+  border-color: #d4b47a;
+}
+.a-bulb.is-fresh::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 rgba(212, 180, 122, 0.55);
+  animation: a-bulb-glow 2.4s ease-out infinite;
+}
+@keyframes a-bulb-glow {
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px rgba(212, 180, 122, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-bulb.is-fresh::after {
+    animation: none;
+  }
 }
 .a-link {
   background: none;

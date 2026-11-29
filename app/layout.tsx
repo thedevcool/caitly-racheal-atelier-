@@ -3,6 +3,7 @@ import { Cormorant_Garamond, Inter, Nanum_Myeongjo } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { MotionRoot } from "@/components/motion/MotionRoot";
+import { TourGate } from "@/components/tour/TourGate";
 import { Cursor } from "@/components/motion/Cursor";
 import { RouteProgress } from "@/components/motion/RouteProgress";
 import { getSettings } from "@/lib/content";
@@ -115,6 +116,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <RouteProgress />
           <Cursor enabled={settings?.cursorEnabled ?? true} />
           <MotionRoot />
+          {/* Umi's walkthrough, only while the owner is taking it (started in the admin) */}
+          <TourGate />
           {/* Only on Vercel, where the analytics endpoint exists */}
           {process.env.VERCEL && <Analytics />}
         </ThemeProvider>
