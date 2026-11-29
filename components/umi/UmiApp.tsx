@@ -54,6 +54,8 @@ export function UmiApp({
 }) {
   const [chats, setChats] = useState(initialChats);
   const [current, setCurrent] = useState<string | null>(chat?.id ?? null);
+  // bumped by New chat: a fresh conversation even when the page itself stays the same
+  const [round, setRound] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [tools, setTools] = useState(false);
   // Day or Night: follows her phone unless she chooses (kept on this device)
@@ -249,7 +251,16 @@ export function UmiApp({
             ×
           </button>
         </div>
-        <Link className="ua-new" href="/admin/chat" onClick={() => setDrawer(false)}>
+        <Link
+          className="ua-new"
+          href="/admin/chat"
+          onClick={() => {
+            setDrawer(false);
+            // a chat she just started kept the "new chat" page: start afresh by hand
+            setCurrent(null);
+            setRound((r) => r + 1);
+          }}
+        >
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
@@ -301,6 +312,7 @@ export function UmiApp({
 
       <main className="ua-main">
         <GuideChat
+          key={round}
           onClose={() => {}}
           onTour={(id) => startTour(id)}
           app={{

@@ -24,6 +24,7 @@ test("on a phone, nothing but the message box brings the keyboard up", async ({ 
   await menu.click();
   await expect(page.getByRole("link", { name: /New chat/ })).toBeVisible();
   expect(await typing(page)).toBe(false);
+  await expect(page.getByRole("button", { name: "Close your chats" })).toBeInViewport();
   await page.getByRole("button", { name: "Close your chats" }).click();
   await expect(page.getByRole("link", { name: /New chat/ })).toBeHidden();
   expect(await typing(page)).toBe(false);
@@ -56,27 +57,34 @@ test("on a phone, nothing but the message box brings the keyboard up", async ({ 
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByText("Turn on Published and tap Save package.")).toBeVisible();
 
-  // opening that chat again from the history, and starting a new one: no keyboard
+  // a new chat, then back to that one from the history: no keyboard either way
   await expect(page).toHaveURL(/\/admin\/chat\?c=/, { timeout: 10000 });
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await menu.click();
-  await page
-    .getByRole("link", { name: /How do I set my prices\?/ })
-    .first()
-    .click();
-  await expect(page.getByText("Turn on Published and tap Save package.")).toBeVisible();
-  expect(await typing(page)).toBe(false);
-  await menu.click();
-  await page.getByRole("link", { name: /New chat/ }).click();
+  const fresh = page.getByRole("link", { name: /New chat/ });
+  await expect(fresh).toBeInViewport();
+  await fresh.click();
+  await expect(page).toHaveURL(/\/admin\/chat$/);
   await expect(
     page.getByRole("heading", { name: /Good (morning|afternoon|evening)|Still up|Hello/ }),
   ).toBeVisible();
   expect(await typing(page)).toBe(false);
+  await menu.click();
+  const old = page.getByRole("link", { name: /How do I set my prices\?/ }).first();
+  await expect(old).toBeInViewport();
+  await old.click();
+  await expect(page).toHaveURL(/\/admin\/chat\?c=/);
+  await expect(page.getByText("Turn on Published and tap Save package.")).toBeVisible();
+  expect(await typing(page)).toBe(false);
+  await menu.click();
+  await expect(fresh).toBeInViewport();
+  await fresh.click();
+  await expect(page).toHaveURL(/\/admin\/chat$/);
 
   // a suggestion card starts a message, so the box is ready to finish it
   await page.getByRole("button", { name: /Hooks for a UGC ad/ }).click();
   await expect(box(page)).toHaveValue(/hooks for a UGC ad/);
-  expect(await typing(page)).toBe(true);
+  await expect.poll(() => typing(page)).toBe(true);
 });
 
 test("on a phone, the bulb's guide in the admin doesn't bring the keyboard up either", async ({
