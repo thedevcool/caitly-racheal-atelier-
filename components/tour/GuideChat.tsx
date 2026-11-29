@@ -2,12 +2,26 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { askUmiAction, forgetUmiAnswer, umiHasAi } from "@/app/admin/actions/umi";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
 import "./tour.css";
 
 /** topics: "all" shows the groups; a group id shows that group's questions */
-type Msg = { id: number; from: "umi" | "you"; text?: string; entry?: GuideEntry; topics?: "all" | GuideCat };
+type Msg = {
+  id: number;
+  from: "umi" | "you";
+  text?: string;
+  /** a guidebook answer, shown in full */
+  entry?: GuideEntry;
+  /** an AI answer's matching topic: just its buttons */
+  acts?: GuideEntry;
+  /** an AI answer Umi has learned (or answered from): "Not right?" forgets it */
+  memoryId?: string;
+  /** an AI answer (gets the "Not right?" link) */
+  ai?: boolean;
+  topics?: "all" | GuideCat;
+};
 
 /**
  * Umi's guidebook, as a small chat: pick a group and a question, or type
@@ -33,6 +47,7 @@ export default function GuideChat({
     { id: 1, from: "umi", topics: "all" },
   ]);
   const [typing, setTyping] = useState(false);
+  const [ai, setAi] = useState(false); // is Umi's AI switched on (AI_API_KEY)?
   const [q, setQ] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -44,6 +59,12 @@ export default function GuideChat({
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [onClose]);
+
+  useEffect(() => {
+    umiHasAi()
+      .then(setAi)
+      .catch(() => setAi(false));
+  }, []);
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
@@ -59,6 +80,35 @@ export default function GuideChat({
   };
   const openCat = (c: (typeof CATS)[number]) =>
     say(c.label, { text: `Here’s what I can help with in ${c.label}:` }, { topics: c.id });
+
+  // Free-form questions: Umi's AI when it's on (with the chat so far), else the guidebook
+  const askFree = async (text: string) => {
+    if (!ai) return ask(text, answer(text));
+    const history = [...msgs, { id: -1, from: "you" as const, text }]
+      .filter((m) => m.text && !m.topics)
+      .map((m) => ({ from: m.from, text: m.text! }));
+    setMsgs((m) => [...m, { id: n.current++, from: "you", text }]);
+    setTyping(true);
+    const reply = await askUmiAction(history).catch(() => null);
+    setTyping(false);
+    if (!reply) {
+      // the AI couldn't answer just now: fall back to the guidebook
+      const entry = answer(text);
+      setMsgs((m) => [
+        ...m,
+        entry
+          ? { id: n.current++, from: "umi", entry }
+          : { id: n.current++, from: "umi", text: "I couldn’t think just now. Here’s what I can help with:" },
+        ...(entry ? [] : [{ id: n.current++, from: "umi" as const, topics: "all" as const }]),
+      ]);
+      return;
+    }
+    const acts = reply.topic ? GUIDE.find((g) => g.id === reply.topic) : undefined;
+    setMsgs((m) => [
+      ...m,
+      { id: n.current++, from: "umi", text: reply.text, acts, ai: true, memoryId: reply.memoryId },
+    ]);
+  };
 
   const ask = (text: string, entry: GuideEntry | null) => {
     setMsgs((m) => [...m, { id: n.current++, from: "you", text }]);
@@ -78,6 +128,34 @@ export default function GuideChat({
       ]);
     }, 650);
   };
+
+  // An answer's ways forward: replay the tour, "Show me how", "Take me there"
+  function Acts({ e }: { e: GuideEntry }) {
+    return (
+      <div className="sg-acts">
+        {e.id === "tour" && (
+          <button type="button" className="sg-go" onClick={() => onTour()}>
+            Replay the tour →
+          </button>
+        )}
+        {e.how && (
+          <button type="button" className="sg-go is-how" onClick={() => onTour(e.id)}>
+            <span aria-hidden="true">✦</span> Show me how
+          </button>
+        )}
+        {e.link && (
+          <Link
+            className="sg-go is-there"
+            href={e.link.href}
+            onClick={onClose}
+            aria-label={`Take me there: ${e.link.label}`}
+          >
+            Take me there →
+          </Link>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="sg" role="dialog" aria-modal="false" aria-labelledby="guide-title">
@@ -121,7 +199,28 @@ export default function GuideChat({
             </div>
           ) : (
             <div key={m.id} className={`sg-msg from-${m.from}`}>
-              {m.text && <p>{m.text}</p>}
+              {m.text && <p className="sg-text">{m.text}</p>}
+              {m.acts && <Acts e={m.acts} />}
+              {m.ai && (
+                <button
+                  type="button"
+                  className="sg-wrong"
+                  onClick={() => {
+                    if (m.memoryId) void forgetUmiAnswer(m.memoryId).catch(() => {});
+                    setMsgs((all) => [
+                      ...all.map((x) => (x.id === m.id ? { ...x, ai: false } : x)),
+                      {
+                        id: n.current++,
+                        from: "umi",
+                        text: "Thank you! I’ve forgotten that answer, so I won’t repeat it. Could you ask me another way, or pick a topic?",
+                      },
+                      { id: n.current++, from: "umi", topics: "all" },
+                    ]);
+                  }}
+                >
+                  Not right?
+                </button>
+              )}
               {m.entry && (
                 <>
                   <p className="sg-q">{m.entry.q}</p>
@@ -130,28 +229,7 @@ export default function GuideChat({
                       <li key={s}>{s}</li>
                     ))}
                   </ol>
-                  <div className="sg-acts">
-                    {m.entry.id === "tour" && (
-                      <button type="button" className="sg-go" onClick={() => onTour()}>
-                        Replay the tour →
-                      </button>
-                    )}
-                    {m.entry.how && (
-                      <button type="button" className="sg-go is-how" onClick={() => onTour(m.entry!.id)}>
-                        <span aria-hidden="true">✦</span> Show me how
-                      </button>
-                    )}
-                    {m.entry.link && (
-                      <Link
-                        className="sg-go is-there"
-                        href={m.entry.link.href}
-                        onClick={onClose}
-                        aria-label={`Take me there: ${m.entry.link.label}`}
-                      >
-                        Take me there →
-                      </Link>
-                    )}
-                  </div>
+                  <Acts e={m.entry} />
                 </>
               )}
             </div>
@@ -172,7 +250,7 @@ export default function GuideChat({
           const text = q.trim();
           if (!text) return;
           setQ("");
-          ask(text, answer(text));
+          void askFree(text);
         }}
       >
         <label className="sr-only" htmlFor="sg-q">
@@ -183,7 +261,7 @@ export default function GuideChat({
           id="sg-q"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Ask me how to…"
+          placeholder={ai ? "Ask me anything about your site…" : "Ask me how to…"}
           autoComplete="off"
         />
         <button type="submit" aria-label="Ask">

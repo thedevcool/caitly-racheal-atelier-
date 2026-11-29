@@ -944,6 +944,16 @@ export const GUIDE: GuideEntry[] = [
       "Tap View site ↗ at the top of your admin (on a computer), or open your site address.",
       "To see the page build itself again, open it in a private window.",
     ],
+    link: { label: "Open your site", href: "/" },
+    how: [
+      {
+        id: "view",
+        path: "/admin",
+        target: [".a-top-actions > .a-link:first-child", ".a-top"],
+        title: "View site",
+        text: "On a computer, View site ↗ up here opens your site in a new tab. On a phone, just open your site’s address in Safari or Chrome.",
+      },
+    ],
   },
   {
     id: "signin",
@@ -955,6 +965,16 @@ export const GUIDE: GuideEntry[] = [
       "Add the admin to your home screen: Share → Add to Home Screen.",
       "Forgot your password? Ask your developer to set a new one.",
     ],
+    link: { label: "Your dashboard", href: "/admin" },
+    how: [
+      {
+        id: "signout",
+        path: "/admin",
+        target: [".a-top form button", ".a-top"],
+        title: "Signing out",
+        text: "Sign out is up here. You stay signed in for two weeks otherwise. Tip: add this page to your home screen (Share → Add to Home Screen).",
+      },
+    ],
   },
   {
     id: "tour",
@@ -962,6 +982,7 @@ export const GUIDE: GuideEntry[] = [
     q: "Show me the whole tour again",
     keys: ["tour", "walkthrough", "~show me", "~again", "replay", "guide me", "~start"],
     steps: ["Tap “Replay the tour” at the top of this chat, and I’ll walk you through everything again."],
+    link: { label: "Your dashboard", href: "/admin" },
   },
 ];
 
@@ -969,7 +990,7 @@ const norm = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9 ]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
