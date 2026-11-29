@@ -18,3 +18,13 @@ export async function signIn(page: Page) {
   await page.getByRole("button", { name: "Enter the atelier" }).click();
   await expect(page.getByRole("heading", { name: /Good to see you/ })).toBeVisible();
 }
+
+/**
+ * A made-up visitor address for one test. Briefs are limited to 5 per address
+ * per hour, and every test runs from the same machine, so each test that sends
+ * briefs uses its own (the local server reads it from x-forwarded-for; on
+ * Vercel the platform sets that header, so visitors can't).
+ */
+export const visitorHeaders = () => ({
+  "x-forwarded-for": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}`,
+});

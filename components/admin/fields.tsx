@@ -77,9 +77,8 @@ function Wrap({
             type="button"
             className="a-umi-write"
             onClick={(e) => writeWithUmi(e.currentTarget, label, write)}
-            aria-label={`Write “${label}” with Umi`}
           >
-            ✦ Write with Umi
+            ✦ Write with Umi<span className="sr-only"> for “{label}”</span>
           </button>
         )}
       </div>

@@ -204,12 +204,12 @@ test("“✦ Write with Umi” sits beside text boxes and opens Umi’s chat for
   const page = await context.newPage();
   await signIn(page);
   await page.goto("/admin/content");
-  const write = page.getByRole("button", { name: "Write “Headline” with Umi" }).first();
+  const write = page.getByRole("button", { name: "✦ Write with Umi for “Headline”" }).first();
   await expect(write).toBeVisible();
   // never offered for a client's own words
   await page.goto("/admin/testimonials");
   await page.getByRole("button", { name: "Add a testimonial" }).click();
-  await expect(page.getByRole("button", { name: "Write “Their words” with Umi" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "✦ Write with Umi for “Their words”" })).toHaveCount(0);
 
   await page.goto("/admin/content");
   await page
