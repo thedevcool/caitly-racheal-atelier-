@@ -72,6 +72,7 @@ vi.mock("@/lib/db", () => {
 });
 
 import { check } from "@/lib/umiApply";
+import { targetOf } from "@/lib/umiChanges";
 
 beforeEach(() => {
   store.settings = { heroHeadline: "I breathe *life* into brands.", confirmVisitor: false, instagram: null };
@@ -135,6 +136,8 @@ describe("Umi's changes: checked like the admin forms, and undoable", () => {
       meta: { addedByUmi: true },
     });
     expect(undo).toEqual({ kind: "unaddWork", work: added.id });
+    // the chat's snap shows that room's page
+    expect(c.proposal.view).toBe("/work/studio");
     await (await check(undo!)).run();
     expect(store.works.map((w) => w.id)).toEqual(["a", "b", "c"]);
   });
@@ -162,6 +165,25 @@ describe("Umi's changes: checked like the admin forms, and undoable", () => {
     await expect(check({ kind: "newWork", room: "studio", media: "gone", title: "X" })).rejects.toThrow(
       /file/,
     );
+  });
+
+  it("knows where each change shows, for the snap, and which changes are alternatives", async () => {
+    expect((await check({ kind: "words", field: "heroHeadline", value: "Hello *you*." })).proposal.view).toBe(
+      "/",
+    );
+    expect(
+      (await check({ kind: "words", field: "contactHeadline", value: "Let’s talk." })).proposal.view,
+    ).toBe("/#commission");
+    expect(
+      (await check({ kind: "room", room: "studio", field: "headline", value: "New" })).proposal.view,
+    ).toBe("/#studio");
+    expect(
+      (await check({ kind: "setting", field: "seoTitle", value: "Caitly" })).proposal.view,
+    ).toBeUndefined();
+    const a = { kind: "words", field: "heroHeadline", value: "One" } as const;
+    const b = { kind: "words", field: "heroHeadline", value: "Two" } as const;
+    expect(targetOf(a)).toBe(targetOf(b));
+    expect(targetOf(a)).not.toBe(targetOf({ kind: "words", field: "statement", value: "One" }));
   });
 
   it("changes a headline, shows before → after, and undoes it", async () => {

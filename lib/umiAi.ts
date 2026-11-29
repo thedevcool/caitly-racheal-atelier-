@@ -145,13 +145,17 @@ const examplesNote = (examples: Example[]) =>
     .join("\n\n")}`;
 
 /** Extra instructions for this one question (she's talking by voice, she shared a picture) */
-export type AskExtras = { voice?: boolean; files?: string };
+export type AskExtras = { voice?: boolean; files?: string; auto?: boolean };
 
 export const VOICE_NOTE =
   "She is talking to you out loud, and your reply will be spoken in a calm, soothing voice. Answer like a gentle conversation: one to three short sentences, no lists, no symbols, no emoji, unless she asks for something long. Changes and pictures still work as usual.";
 
+export const AUTO_NOTE =
+  'When she asks you to change something, it is applied to her site straight away (each card has Undo). In "reply", say in the past tense what you changed, then ask her to check it in the snap below (or open it) and tell you if it\'s perfect or needs a tweak. If you offer alternatives for the same thing, put your favourite first: that one is applied, the others are shown for her to switch to. When she asks for a tweak, change it again from the site as it is now. When she says undo or put it back, set the value it had before (her chat shows each change as before → after).';
+
 const extrasNote = (x: AskExtras) =>
   [
+    x.auto ? AUTO_NOTE : "",
     x.voice ? VOICE_NOTE : "",
     x.files
       ? `Files she has shared in this chat (saved to her media, not on any page yet unless she asked):\n${x.files}`

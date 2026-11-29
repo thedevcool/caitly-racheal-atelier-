@@ -18,6 +18,7 @@ import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide
 import { Umi } from "./Umi";
 import { canListen, listen, wakeVoice, type Listening } from "@/components/umi/voice";
 import { MAX_SHARE, shareFile, type Shared } from "@/components/umi/files";
+import { SITE_CHANGED, Snap } from "@/components/umi/Snap";
 import "./tour.css";
 
 const VoiceChat = dynamic(() => import("@/components/umi/VoiceChat").then((m) => m.VoiceChat), {
@@ -177,7 +178,7 @@ export default function GuideChat({
   // Resolves to what Umi said (for voice chat).
   const askFree = async (
     text: string,
-    o: { files?: Shared[]; voice?: boolean } = {},
+    o: { files?: Shared[]; voice?: boolean; auto?: boolean } = {},
   ): Promise<string | null> => {
     const files = o.files?.length ? o.files : undefined;
     if (!ai && files) {
@@ -206,7 +207,8 @@ export default function GuideChat({
       .filter((m) => (m.text || m.files) && !m.topics)
       .map((m) => ({
         from: m.from,
-        text: m.text ?? "",
+        // what Umi changed (and whether it's still on), so "tweak it" and "put it back" work
+        text: (m.text ?? "") + changesNote(m.proposals),
         ...(m.files
           ? {
               images: m.files.map((f) => f.eye || f.thumb).filter(Boolean),
@@ -216,7 +218,7 @@ export default function GuideChat({
       }));
     setMsgs((m) => [...m, mine]);
     setTyping(true);
-    const reply = await askUmiAction(history, { voice: o.voice }).catch(() => null);
+    const reply = await askUmiAction(history, { voice: o.voice, auto: o.auto }).catch(() => null);
     setTyping(false);
     if (!reply) {
       // the AI couldn't answer just now: fall back to the guidebook
@@ -412,7 +414,26 @@ export default function GuideChat({
               )}
               {m.text && <p className="sg-text">{m.text}</p>}
               {m.proposals?.map((p, i) => (
-                <ChangeCard key={i} p={p} n={m.proposals!.length > 1 ? i + 1 : 0} />
+                <ChangeCard
+                  key={i}
+                  p={p}
+                  n={m.proposals!.length > 1 && !m.proposals!.some((x) => x.done) ? i + 1 : 0}
+                  onState={(state, undo) =>
+                    setMsgs((all) =>
+                      all.map((x) =>
+                        x.id === m.id && x.proposals
+                          ? {
+                              ...x,
+                              proposals: x.proposals.map((y, j) => (j === i ? { ...y, state, undo } : y)),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              ))}
+              {snapsOf(m.proposals).map((path) => (
+                <Snap key={path} path={path} />
               ))}
               {!!m.problems?.length && (
                 <p className="sg-note">I couldn’t prepare everything: {m.problems.join(" ")}</p>
@@ -500,7 +521,7 @@ export default function GuideChat({
           setQ("");
           setSharing([]);
           setPicNote(null);
-          void askFree(text, { files: ready });
+          void askFree(text, { files: ready, auto: true });
         }}
       >
         {voice && (
@@ -588,7 +609,7 @@ export default function GuideChat({
         <VoiceChat
           hear={voice.hear}
           serverVoice={voice.speak}
-          ask={(text) => askFree(text, { voice: true })}
+          ask={(text) => askFree(text, { voice: true, auto: true })}
           onClose={() => setTalking(false)}
         />
       )}
@@ -601,10 +622,25 @@ export default function GuideChat({
  * Not this. After Apply it's live, with Undo. The field on the page she's on
  * (if any) is updated too, so a later Save there doesn't put the old text back.
  */
-function ChangeCard({ p, n }: { p: Proposal; n: number }) {
+function ChangeCard({
+  p,
+  n,
+  onState,
+}: {
+  p: Proposal;
+  n: number;
+  /** tells the chat, so Umi knows what's on her site now (and her history keeps it) */
+  onState?: (state: NonNullable<Proposal["state"]>, undo: UmiChange | null) => void;
+}) {
   const router = useRouter();
-  const [state, setState] = useState<"ready" | "working" | "done" | "undone" | "dismissed">("ready");
-  const [undo, setUndo] = useState<UmiChange | null>(null);
+  const [state, setStateOnly] = useState<"ready" | "working" | "done" | "undone" | "dismissed">(
+    p.state ?? (p.done ? "done" : "ready"),
+  );
+  const [undo, setUndo] = useState<UmiChange | null>(p.undo ?? null);
+  const setState = (s: typeof state, u = undo) => {
+    setStateOnly(s);
+    if (s !== "working") onState?.(s, u);
+  };
   const [error, setError] = useState<string | null>(null);
 
   const sync = (value: unknown) => {
@@ -615,17 +651,18 @@ function ChangeCard({ p, n }: { p: Proposal; n: number }) {
   };
   const apply = async (change: UmiChange, next: "done" | "undone") => {
     const was = state;
-    setState("working");
+    setStateOnly("working");
     setError(null);
     const r = await applyUmiChange(change).catch(() => null);
     if (!r || !r.ok) {
       setError(r && !r.ok ? r.message : "That didn’t work. Please try again.");
-      setState(was);
+      setStateOnly(was);
       return;
     }
     if (next === "done") setUndo(r.undo);
     sync("value" in change ? change.value : undefined);
-    setState(next);
+    setState(next, next === "done" ? r.undo : undo);
+    dispatchEvent(new Event(SITE_CHANGED)); // the snaps reload
     router.refresh();
   };
   const preview = async () => {
@@ -694,11 +731,34 @@ function ChangeCard({ p, n }: { p: Proposal; n: number }) {
             </Link>
           </>
         ) : (
-          <span className="sg-done">↺ Undone</span>
+          <>
+            <span className="sg-done">↺ Undone</span>
+            <button type="button" className="sg-go is-light" onClick={() => apply(p.change, "done")}>
+              Redo
+            </button>
+          </>
         )}
       </div>
     </div>
   );
+}
+
+/** What Umi's changes in a message did, for the AI's view of the chat */
+function changesNote(proposals: Proposal[] | undefined): string {
+  if (!proposals?.length) return "";
+  const lines = proposals.map((p) => {
+    const st = p.state ?? (p.done ? "done" : "ready");
+    const what =
+      st === "done" ? "Done" : st === "undone" ? "Undone" : st === "dismissed" ? "Not wanted" : "Offered";
+    return `- ${what}: ${p.label}: ${p.before} → ${p.after}`;
+  });
+  return `\n[Changes on her site:\n${lines.join("\n")}]`;
+}
+
+/** The pages to snap for a message: where its applied changes show (two at most) */
+function snapsOf(proposals: Proposal[] | undefined): string[] {
+  const live = (proposals ?? []).filter((p) => p.view && (p.state ?? (p.done ? "done" : "ready")) === "done");
+  return [...new Set(live.map((p) => p.view!))].slice(0, 2);
 }
 
 /** *word* shows as gold italic, as it will on the site */

@@ -133,6 +133,56 @@ type Checked = {
 
 /** Validate one change against the site as it is now, and describe it. Throws a friendly message. */
 export async function check(raw: unknown): Promise<Checked> {
+  const c = await checkOne(raw);
+  const view = await viewFor(c.proposal.change);
+  return view ? { ...c, proposal: { ...c.proposal, view } } : c;
+}
+
+const WORDS_VIEW: Partial<Record<string, string>> = {
+  statement: "/#statement",
+  contactKorean: "/#commission",
+  contactHeadline: "/#commission",
+  contactIntro: "/#commission",
+  contactButton: "/#commission",
+  footerTagline: "/#footer",
+  footerNote: "/#footer",
+};
+
+/** Where on the public site a change shows (null: nowhere a visitor sees it) */
+async function viewFor(c: UmiChange): Promise<string | null> {
+  const roomOfWork = async (id: string) =>
+    (await db.work.findUnique({ where: { id }, include: { room: { select: { slug: true } } } }))?.room?.slug;
+  switch (c.kind) {
+    case "words":
+      return WORDS_VIEW[c.field] ?? "/";
+    case "room":
+      return c.field === "visible" ? "/" : `/#${c.room}`;
+    case "package":
+      return "/#packages";
+    case "work":
+    case "moveWork": {
+      const slug = await roomOfWork(c.work);
+      return slug ? `/work/${slug}` : null;
+    }
+    case "newWork":
+      return `/work/${c.room}`;
+    case "image": {
+      if (c.use === "hero") return "/";
+      if (c.use === "contact") return "/#commission";
+      if (c.use.startsWith("work:")) {
+        const slug = await roomOfWork(c.use.slice(5));
+        return slug ? `/work/${slug}` : null;
+      }
+      return null;
+    }
+    case "setting":
+      return ["instagram", "tiktok", "etsy"].includes(c.field) ? "/#footer" : null;
+    default:
+      return null;
+  }
+}
+
+async function checkOne(raw: unknown): Promise<Checked> {
   const parsed = Change.safeParse(raw);
   if (!parsed.success) throw new Error("I couldn’t make sense of that change.");
   const c = parsed.data;

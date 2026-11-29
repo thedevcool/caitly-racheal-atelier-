@@ -14,8 +14,9 @@ const csp = [
   `media-src 'self' blob: ${blob}`,
   "font-src 'self' data:",
   `connect-src 'self' ${blob} https://*.vercel-storage.com https://vercel.com https://challenges.cloudflare.com https://va.vercel-scripts.com`,
-  "frame-src https://challenges.cloudflare.com",
-  "frame-ancestors 'none'",
+  "frame-src 'self' https://challenges.cloudflare.com",
+  // only the site itself may show its pages in a frame (Umi's snaps in the chat)
+  "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
@@ -23,7 +24,7 @@ const csp = [
 
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
-  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Device orientation stays allowed for the hero's tilt effect; the microphone

@@ -4,7 +4,7 @@ import { publish, requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { startDraft } from "@/lib/draft";
 import { check, siteState } from "@/lib/umiApply";
-import { ACTION_WORDS, type Proposal, type UmiChange } from "@/lib/umiChanges";
+import { ACTION_WORDS, targetOf, type Proposal, type UmiChange } from "@/lib/umiChanges";
 import { headers } from "next/headers";
 import { askClaude, claudeOn } from "@/lib/umiClaude";
 import { canHear, canSpeak } from "@/lib/umiVoice";
@@ -59,7 +59,8 @@ export async function umiAbilities(): Promise<{ hear: boolean; speak: boolean; s
  */
 export async function askUmiAction(
   history: ChatTurn[],
-  opts: { voice?: boolean } = {},
+  /** `auto`: apply what she asks for straight away (she can Undo); otherwise she taps Apply */
+  opts: { voice?: boolean; auto?: boolean } = {},
 ): Promise<UmiAnswer | null> {
   await requireAdmin();
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
@@ -105,6 +106,7 @@ export async function askUmiAction(
     {
       voice: opts.voice === true,
       files,
+      auto: opts.auto === true,
     },
   );
   // Every answer gets Show me how / Take me there: if the provider named no topic, Umi picks the closest
@@ -170,6 +172,26 @@ export async function askUmiAction(
       } catch (e) {
         problems.push(e instanceof Error ? e.message : "I couldn’t save that picture.");
       }
+    }
+    // She asked Umi to do it: Umi applies each change straight away (the first
+    // of any alternatives for the same thing; the others stay as options), and
+    // she checks it in the snap. Undo is on every card.
+    if (opts.auto && proposals.length) {
+      const seen = new Set<string>();
+      let changed = false;
+      for (let i = 0; i < proposals.length; i++) {
+        const key = targetOf(proposals[i].change);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        try {
+          const undo = await (await check(proposals[i].change)).run();
+          proposals[i] = { ...proposals[i], done: true, undo, state: "done" };
+          changed = true;
+        } catch (e) {
+          problems.push(e instanceof Error ? e.message : "One change didn’t work.");
+        }
+      }
+      if (changed) publish();
     }
     // Umi learns every clear answer, above all Claude's: they teach the free models later
     let memoryId: string | undefined;

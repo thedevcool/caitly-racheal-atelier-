@@ -145,8 +145,40 @@ export type Proposal = {
   input?: string;
   /** a new picture to look at before applying (and the one it replaces) */
   image?: { src: string; was?: string };
+  /** the public page (and section) where it shows, for the snap in the chat */
+  view?: string;
+  /** Umi already applied it (she asked it to); `undo` takes it back */
+  done?: boolean;
+  undo?: UmiChange | null;
+  /** where the card is now, kept in her chat history */
+  state?: "ready" | "done" | "undone" | "dismissed";
 };
+
+/** Which part of the site a change touches: two changes with the same target are alternatives */
+export function targetOf(c: UmiChange): string {
+  switch (c.kind) {
+    case "words":
+    case "setting":
+      return `${c.kind}:${c.field}`;
+    case "room":
+      return `room:${c.room}:${c.field}`;
+    case "package":
+      return `package:${c.pkg}:${c.field}`;
+    case "work":
+      return `work:${c.work}:${c.field}`;
+    case "moveWork":
+      return `move:${c.work}`;
+    case "image":
+      return `image:${c.use}`;
+    case "newWork":
+      return `new:${c.media}`;
+    case "unaddWork":
+      return `unadd:${c.work}`;
+    case "testimonial":
+      return `testimonial:${c.quote}`;
+  }
+}
 
 /** Requests to do or write something skip Umi's memory: they depend on the site as it is now. */
 export const ACTION_WORDS =
-  /\b(change|set|make|hide|unhide|show|publish|unpublish|turn|move|put|rename|write|rewrite|draft|add|update|edit|replace|shorten|lengthen|improve|fix|create|switch|swap|suggest|give me|ideas?|generate|paint|draw|design|picture|image|photo)\b/i;
+  /\b(change|set|make|hide|unhide|show|publish|unpublish|turn|move|put|rename|write|rewrite|draft|add|update|edit|replace|shorten|lengthen|improve|fix|create|switch|swap|suggest|give me|ideas?|generate|paint|draw|design|picture|image|photo|tweak|twerk|undo|revert|redo|shorter|longer|instead|again|back)\b/i;
