@@ -13,13 +13,15 @@
  * the chat is ever sent (no visitor data, no enquiries).
  */
 import { GUIDE } from "./guide";
+import { askClaude, askClaudeAboutImage, claudeOn } from "./umiClaude";
 
 export type ChatTurn = { from: "you" | "umi"; text: string };
-export type ProviderId = "gemini" | "groq" | "openrouter";
-export type UmiReply = { text: string; topic: string | null; changes: unknown[] };
-export type Provider = { id: ProviderId; base: string; key: string; model: string };
+export type ProviderId = "claude" | "gemini" | "groq" | "openrouter";
+/** `images`: pictures Umi wants painted (Claude art-directs; lib/umiImage.ts paints them) */
+export type UmiReply = { text: string; topic: string | null; changes: unknown[]; images: unknown[] };
+export type Provider = { id: Exclude<ProviderId, "claude">; base: string; key: string; model: string };
 
-const ORDER: { id: ProviderId; base: string; keyVar: string; modelVar: string; model: string }[] = [
+const ORDER: { id: Provider["id"]; base: string; keyVar: string; modelVar: string; model: string }[] = [
   {
     id: "gemini",
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -73,9 +75,13 @@ You can also do things for her. When she asks you to change, set, write, hide, s
 - {"kind":"setting","field":"seoTitle|seoDescription|instagram|tiktok|etsy|notifyEmail|confirmVisitor|cursorEnabled|defaultTheme","value":...} (defaultTheme: dark|light|system)
 - {"kind":"testimonial","quote":"...","name":"...","role":"..."} (added hidden; she confirms it's real before it shows)
 When she asks you to write or improve something, offer up to 3 alternative changes for the same field. Write in her brand's voice: luxurious, warm, confident and concise, with a touch of Korean elegance. In headlines and the statement, *stars* around one word make it gold italic. Korean lines are "Korean · English". Keep within lengths: buttons 40, headlines 120, captions 90, intros 400, room descriptions 600, Google title 70, Google description 170.
-Never invent prices, clients or results: if she hasn't said a price, ask her. You can't delete anything or change pictures (point her to Replace). In "reply", say briefly what you prepared and that she can tap Apply.
+Never invent prices, clients or results: if she hasn't said a price, ask her. You can't delete anything. In "reply", say briefly what you prepared and that she can tap Apply.
 
-Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": []}
+You can also create new pictures for her site. When she asks for an image (a new hero picture, a background for her commission form, a picture shown when her site is shared, or an image for a piece), add one entry to "images":
+{"use": "hero" | "contact" | "share" | "work:<id>", "prompt": "...", "alt": "...", "aspect": "16:9" | "4:5" | "1:1" | "9:16"}
+Write "prompt" as an art director: subject, composition, light, palette, texture and mood, in her brand's style (editorial, luxurious, soft champagne, ivory and ink tones, silk and light, quiet Korean elegance) unless she asks otherwise. Never put words, letters, logos or real people's faces in the picture. "alt" is one plain sentence describing it. The picture is painted for her to look at first, and only goes on the site when she taps Apply.
+
+Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": []}
 
 Guidebook:
 ${knowledge()}`;
@@ -87,15 +93,16 @@ export function parseReply(raw: string): UmiReply | null {
   const json = text.match(/\{[\s\S]*\}/)?.[0];
   if (json) {
     try {
-      const o = JSON.parse(json) as { reply?: unknown; topic?: unknown; changes?: unknown };
+      const o = JSON.parse(json) as { reply?: unknown; topic?: unknown; changes?: unknown; images?: unknown };
       if (typeof o.reply === "string" && o.reply.trim()) {
         const topic = typeof o.topic === "string" && ids.has(o.topic) ? o.topic : null;
         const changes = Array.isArray(o.changes) ? o.changes.slice(0, 3) : [];
-        return { text: tidy(o.reply), topic, changes };
+        const images = Array.isArray(o.images) ? o.images.slice(0, 1) : [];
+        return { text: tidy(o.reply), topic, changes, images };
       }
     } catch {}
   }
-  return text && !text.startsWith("{") ? { text: tidy(text), topic: null, changes: [] } : null;
+  return text && !text.startsWith("{") ? { text: tidy(text), topic: null, changes: [], images: [] } : null;
 }
 
 const tidy = (s: string) =>
@@ -132,12 +139,28 @@ export async function askProvider(p: Provider, history: ChatTurn[], site?: objec
   }
 }
 
-/** Gemini first, then Groq, then OpenRouter: the first good answer wins. */
+/** Claude first (while there are credits), then Gemini, Groq and OpenRouter: the first good answer wins. */
 export async function rotate(
   history: ChatTurn[],
   list: Provider[] = providers(),
   site?: object,
+  useClaude = claudeOn(),
 ): Promise<(UmiReply & { by: ProviderId }) | null> {
+  if (useClaude) {
+    // Claude's conversation must open with her message
+    const turns = history.slice(history.findIndex((t) => t.from === "you"));
+    const raw = await askClaude({
+      system: SYSTEM,
+      context: site ? `Her site right now:\n${JSON.stringify(site)}` : undefined,
+      effort: site ? "medium" : "low",
+      messages: turns.slice(-12).map((t) => ({
+        role: t.from === "you" ? ("user" as const) : ("assistant" as const),
+        content: t.text.slice(0, 1500),
+      })),
+    });
+    const out = raw ? parseReply(raw) : null;
+    if (out) return { ...out, by: "claude" };
+  }
   for (const p of list) {
     const out = await askProvider(p, history, site);
     if (out) return { ...out, by: p.id };
@@ -156,6 +179,7 @@ export async function describeImage(
   dataUrl: string,
   hint: { room?: string; categories?: string[]; video?: boolean },
   list: Provider[] = providers().filter((p) => p.id !== "groq"),
+  useClaude = claudeOn(),
 ): Promise<(ImageDetails & { by: ProviderId }) | null> {
   const ask = `You help Caitly Racheal, a creative studio (UGC and AI video ads, Etsy designs, websites, research), describe a piece she just uploaded${
     hint.room ? ` to her "${hint.room}" room` : ""
@@ -165,6 +189,29 @@ Reply ONLY with JSON: {"alt": "...", "title": "...", "category": "...", "hook": 
 - title: a short, elegant title for the piece (max 6 words).
 - category: one short label${hint.categories?.length ? `; reuse one of these if it fits: ${hint.categories.join(", ")}` : " like UGC, Beauty, Printable or Travel"}.
 - hook: ${hint.video ? "the kind of opening line a UGC ad like this might start with (max 12 words)" : '""'}.`;
+  const read = (content: string | null | undefined) => {
+    const json = content?.match(/\{[\s\S]*\}/)?.[0];
+    if (!json) return null;
+    try {
+      const o = JSON.parse(json) as Partial<Record<keyof ImageDetails, unknown>>;
+      const s = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+      const out = {
+        alt: s(o.alt, 300),
+        title: s(o.title, 100),
+        category: s(o.category, 40),
+        hook: hint.video ? s(o.hook, 160) : "",
+      };
+      return out.alt ? out : null;
+    } catch {
+      return null;
+    }
+  };
+  // Claude first
+  const m = dataUrl.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/);
+  if (useClaude && m) {
+    const out = read(await askClaudeAboutImage(ask, { mediaType: m[1] as "image/jpeg", data: m[2] }));
+    if (out) return { ...out, by: "claude" };
+  }
   for (const p of list) {
     try {
       const r = await fetch(`${p.base}/chat/completions`, {
@@ -189,17 +236,8 @@ Reply ONLY with JSON: {"alt": "...", "title": "...", "category": "...", "hook": 
       });
       if (!r.ok) continue;
       const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
-      const json = j.choices?.[0]?.message?.content?.match(/\{[\s\S]*\}/)?.[0];
-      if (!json) continue;
-      const o = JSON.parse(json) as Partial<Record<keyof ImageDetails, unknown>>;
-      const s = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-      const out = {
-        alt: s(o.alt, 300),
-        title: s(o.title, 100),
-        category: s(o.category, 40),
-        hook: hint.video ? s(o.hook, 160) : "",
-      };
-      if (out.alt) return { ...out, by: p.id };
+      const out = read(j.choices?.[0]?.message?.content);
+      if (out) return { ...out, by: p.id };
     } catch {
       // try the next provider
     }

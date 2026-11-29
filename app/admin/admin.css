@@ -1110,3 +1110,11 @@ body:has(.admin-root) .skip {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* "Reply with Umi" on an enquiry (components/admin/UmiReply.tsx) */
+.a-umi-reply {
+  border-color: #d4b47a;
+}
+.a-umi-reply textarea {
+  min-height: 240px;
+}

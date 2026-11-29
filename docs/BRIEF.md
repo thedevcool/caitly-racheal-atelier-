@@ -555,6 +555,17 @@ TURNSTILE_SECRET_KEY=
   with a request for that field. **Uploads:** after a picture (or a video's poster) uploads, `describeUpload` sends it
   to a vision-capable provider (Gemini, then OpenRouter) and Umi fills empty alt text and suggests a title, category
   and hook ("Use these"). New guidebook group "Umi can do it" and a tour step.
+- **Claude first, pictures, and reply drafts (requested by the client).** With `ANTHROPIC_API_KEY`, Claude
+  (`lib/umiClaude.ts`, official SDK, `claude-opus-5-5`, override `CLAUDE_MODEL`) answers before the free rotation:
+  chat and changes (effort low/medium), reading uploads, and writing. The stable instructions + guidebook are
+  prompt-cached; the site snapshot goes after the cache breakpoint; server-side `fallbacks: "default"` handles
+  safety declines. Any failure (including credits running out) returns null and the rotation moves on to Gemini →
+  Groq → OpenRouter. **Pictures:** the AI art-directs (`images` in its JSON); `lib/umiImage.ts` paints with
+  OpenRouter's free image models (`OPENROUTER_IMAGE_MODEL` or a short default list), then Cloudflare Flux
+  (`CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`), saves a WebP via the normal media path, and offers an `image`
+  change (hero / contact / share / a piece) with the old picture beside it and Undo. **Enquiries:** "Reply with Umi"
+  (`components/admin/UmiReply.tsx`, `draftEnquiryReply`) is Claude-only, because Anthropic doesn't train on API data
+  by default; it drafts, she edits and sends from her own email. Admin pages allow 300s (`maxDuration`).
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form
   after its action runs and that would wipe unsaved edits on a failed save. Uploads go browser → Vercel Blob,

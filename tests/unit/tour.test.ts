@@ -54,6 +54,8 @@ describe("Umi's guidebook", () => {
     ["show me the tour again", "tour"],
     ["Lumière Glow video", "video"],
     ["how do I translate to korean", "korean"],
+    ["can you make me a new hero picture", "umi-picture"],
+    ["help me draft a reply to this client", "umi-reply"],
     ["download a spreadsheet of enquiries", "csv"],
     ["change the big picture at the top", "hero-picture"],
     ["send clients a thank you email", "thanks-email"],

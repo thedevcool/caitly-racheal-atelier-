@@ -38,6 +38,12 @@ vi.mock("@/lib/db", () => {
         update: async ({ where, data }: { where: { id: string }; data: object }) =>
           Object.assign(byId(store.works, where.id)!, data),
       },
+      media: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          where.id.startsWith("m")
+            ? { id: where.id, kind: "IMAGE", url: `/${where.id}.webp`, alt: "Silk" }
+            : null,
+      },
       testimonial: {
         findFirst: async () => null,
         create: async ({ data }: { data: Record<string, unknown> }) => store.testimonials.push(data),
@@ -70,6 +76,21 @@ beforeEach(() => {
 });
 
 describe("Umi's changes: checked like the admin forms, and undoable", () => {
+  it("puts a painted picture in the hero, showing it beside the old one, and undoes it", async () => {
+    store.settings.heroImageId = "m-old";
+    const c = await check({ kind: "image", use: "hero", media: "m-new" });
+    expect(c.proposal).toMatchObject({
+      label: "Hero picture",
+      image: { src: "/m-new.webp", was: "/m-old.webp" },
+    });
+    const undo = await c.run();
+    expect(store.settings.heroImageId).toBe("m-new");
+    await (await check(undo!)).run();
+    expect(store.settings.heroImageId).toBe("m-old");
+    await expect(check({ kind: "image", use: "everywhere", media: "m-new" })).rejects.toThrow();
+    await expect(check({ kind: "image", use: "hero", media: "nope" })).rejects.toThrow(/picture/);
+  });
+
   it("changes a headline, shows before → after, and undoes it", async () => {
     const c = await check({ kind: "words", field: "heroHeadline", value: "Beauty that *moves*." });
     expect(c.proposal).toMatchObject({

@@ -319,6 +319,58 @@ export async function check(raw: unknown): Promise<Checked> {
     };
   }
 
+  if (c.kind === "image") {
+    const media = await db.media.findUnique({ where: { id: c.media } });
+    if (!media || media.kind !== "IMAGE") throw new Error("I couldn’t find that picture.");
+    const urlOf = async (id: string | null | undefined) =>
+      id ? ((await db.media.findUnique({ where: { id } }))?.url ?? undefined) : undefined;
+    if (c.use.startsWith("work:")) {
+      const w = await db.work.findUnique({ where: { id: c.use.slice(5) } });
+      if (!w) throw new Error("I couldn’t find that piece.");
+      return {
+        proposal: {
+          change: c,
+          label: `${w.title}: picture`,
+          before: "Its current picture",
+          after: media.alt || "A new picture",
+          href: `/admin/work/${w.id}`,
+          image: { src: media.url, was: await urlOf(w.posterId ?? w.mediaId) },
+        },
+        run: async () => {
+          await db.work.update({
+            where: { id: w.id },
+            data: { mediaId: media.id, posterId: c.poster ?? null, isPlaceholder: false },
+          });
+          return { kind: "image", use: c.use, media: w.mediaId, poster: w.posterId };
+        },
+      };
+    }
+    const field = { hero: "heroImageId", contact: "contactImageId", share: "ogImageId" }[
+      c.use as "hero" | "contact" | "share"
+    ];
+    const label = {
+      hero: "Hero picture",
+      contact: "Commission picture",
+      share: "Picture when your site is shared",
+    }[c.use as "hero" | "contact" | "share"];
+    const s = await db.siteSettings.findUniqueOrThrow({ where: { id: 1 } });
+    const prev = (s as Record<string, unknown>)[field] as string | null;
+    return {
+      proposal: {
+        change: c,
+        label,
+        before: prev ? "The current picture" : "(none)",
+        after: media.alt || "A new picture",
+        href: c.use === "share" ? "/admin/settings" : "/admin/content",
+        image: { src: media.url, was: await urlOf(prev) },
+      },
+      run: async () => {
+        await db.siteSettings.update({ where: { id: 1 }, data: { [field]: media.id } });
+        return prev ? { kind: "image", use: c.use, media: prev } : null;
+      },
+    };
+  }
+
   // testimonial: added hidden, so she confirms it's real (and has permission) before it shows
   const quote = text(c.quote.replace(/^["“]+|["”]+$/g, ""), "Their words", 600, false, true);
   const name = text(c.name, "Their name", 80, false, true);

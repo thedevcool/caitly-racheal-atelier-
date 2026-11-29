@@ -365,7 +365,23 @@ function ChangeCard({ p, n }: { p: Proposal; n: number }) {
         {n ? `Option ${n} · ` : ""}
         {p.label}
       </p>
-      {p.before !== "(none)" && state !== "undone" && <p className="sg-before">{gold(p.before)}</p>}
+      {p.image && (
+        <div className="sg-pics">
+          {p.image.was && state !== "done" && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={p.image.was} alt="" className="sg-pic is-was" />
+          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={state === "undone" && p.image.was ? p.image.was : p.image.src}
+            alt={p.after}
+            className="sg-pic"
+          />
+        </div>
+      )}
+      {p.before !== "(none)" && state !== "undone" && !p.image && (
+        <p className="sg-before">{gold(p.before)}</p>
+      )}
       <p className="sg-after">{gold(state === "undone" ? p.before : p.after)}</p>
       {error && <p className="sg-note">{error}</p>}
       <div className="sg-acts">
