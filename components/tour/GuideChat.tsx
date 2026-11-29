@@ -18,7 +18,7 @@ import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
-import { canListen, listen, wakeVoice, type Listening } from "@/components/umi/voice";
+import { canListen, listen, say as sayAloud, wakeVoice, type Listening } from "@/components/umi/voice";
 import { MAX_SHARE, shareFile, type Shared } from "@/components/umi/files";
 import { SITE_CHANGED, Snap } from "@/components/umi/Snap";
 import "./tour.css";
@@ -82,16 +82,16 @@ export default function GuideChat({
   const [msgs, setMsgs] = useState<Msg[]>(() =>
     app?.history?.length
       ? app.history.map((m, i) => fromSaved(m, i))
-      : [
-          {
-            id: 0,
-            from: "umi",
-            text: app
-              ? "Hi Caitly! I’m Umi, your personal AI. Ask me anything: your portfolio, ideas for CaitlyGen, scripts, captions, your brand. Or tell me what to change on your site and I’ll prepare it."
-              : "Hi Caitly! What would you like to do? Pick a topic, or ask me in your own words.",
-          },
-          { id: 1, from: "umi", topics: "all" },
-        ],
+      : app
+        ? [] // the app opens on its welcome screen
+        : [
+            {
+              id: 0,
+              from: "umi",
+              text: "Hi Caitly! What would you like to do? Pick a topic, or ask me in your own words.",
+            },
+            { id: 1, from: "umi", topics: "all" },
+          ],
   );
   // Saving to the chat history (app only): what's saved so far, one save at a time
   const saved = useRef(msgs.length);
@@ -103,7 +103,9 @@ export default function GuideChat({
   const sentInitial = useRef(false);
   const [q, setQ] = useState("");
   const list = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const [speaking, setSpeaking] = useState<{ id: number; stop: () => void } | null>(null);
+  const [copied, setCopied] = useState<number | null>(null);
   const n = useRef(msgs.length);
   // Files to send (uploading as soon as she picks them), her voice, and voice chat
   const [sharing, setSharing] = useState<Sharing[]>([]);
@@ -185,6 +187,8 @@ export default function GuideChat({
   }, [initial, ai]);
 
   useEffect(() => {
+    // the welcome screen starts at the top; a conversation follows its newest message
+    if (!msgs.length && !typing) return;
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
   }, [msgs, typing]);
 
@@ -387,6 +391,16 @@ export default function GuideChat({
     );
   }
 
+  const placeholder = dictating
+    ? "Listening…"
+    : sharing.length
+      ? "Ask me about it, or what to do with it…"
+      : ai
+        ? inApp
+          ? "Message Umi"
+          : "Ask me anything, or ask me to do it…"
+        : "Ask me how to…";
+
   return (
     <div
       className={app ? "sg is-app" : "sg"}
@@ -416,7 +430,27 @@ export default function GuideChat({
         </>
       )}
       <div className="sg-list" ref={list} aria-live="polite">
-        {msgs.map((m) =>
+        {inApp && !msgs.some((m) => m.from === "you") && (
+          <Welcome
+            onPick={(text, pick) => {
+              setQ(text);
+              if (pick) picker.current?.click();
+              requestAnimationFrame(() => {
+                const el = input.current;
+                if (!el) return;
+                el.focus();
+                el.setSelectionRange(text.length, text.length);
+                grow(el);
+              });
+            }}
+            onGuide={() =>
+              setMsgs((m) =>
+                m.some((x) => x.topics) ? m : [...m, { id: n.current++, from: "umi", topics: "all" }],
+              )
+            }
+          />
+        )}
+        {msgs.map((m, i) =>
           m.topics === "all" ? (
             <div key={m.id} className="sg-topics is-cats">
               {CATS.map((c) => (
@@ -461,6 +495,12 @@ export default function GuideChat({
                   )}
                 </div>
               )}
+              {inApp && m.from === "umi" && msgs[i - 1]?.from !== "umi" && (
+                <p className="sg-sig" aria-hidden="true">
+                  <Umi size={22} />
+                  Umi
+                </p>
+              )}
               {m.text &&
                 (m.fresh ? (
                   <Reveal
@@ -469,6 +509,8 @@ export default function GuideChat({
                       setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, fresh: false } : x)))
                     }
                   />
+                ) : m.from === "umi" ? (
+                  <Rich text={m.text} />
                 ) : (
                   <p className="sg-text">{m.text}</p>
                 ))}
@@ -555,6 +597,54 @@ export default function GuideChat({
                     <p className="sg-note">I couldn’t prepare everything: {m.problems.join(" ")}</p>
                   )}
                   {m.acts && <Acts e={m.acts} />}
+                  {inApp && m.from === "umi" && m.text && !m.news && (
+                    <div className="sg-tools-row">
+                      <button
+                        type="button"
+                        className="sg-mini"
+                        aria-label={copied === m.id ? "Copied" : "Copy"}
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(m.text!).then(() => {
+                            setCopied(m.id);
+                            setTimeout(() => setCopied((c) => (c === m.id ? null : c)), 1600);
+                          });
+                        }}
+                      >
+                        {copied === m.id ? (
+                          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                            <path d="m5 12.5 4.5 4.5L19 7.5" />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                            <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+                            <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+                          </svg>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className={`sg-mini${speaking?.id === m.id ? " is-on" : ""}`}
+                        aria-label={speaking?.id === m.id ? "Stop reading" : "Read aloud"}
+                        onClick={() => {
+                          speaking?.stop();
+                          if (speaking?.id === m.id) return setSpeaking(null);
+                          wakeVoice();
+                          const s = sayAloud(m.text!.replace(/[*_#`]/g, ""), !!voice?.speak);
+                          setSpeaking({ id: m.id, stop: s.stop });
+                          void s.done.then(() => setSpeaking((x) => (x?.id === m.id ? null : x)));
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                          <path d="M4.5 9.5v5h3.5l4.5 4v-13l-4.5 4z" />
+                          {speaking?.id === m.id ? (
+                            <path d="M16 9.5l5 5M21 9.5l-5 5" />
+                          ) : (
+                            <path d="M16 9a4.2 4.2 0 0 1 0 6M18.6 6.5a7.8 7.8 0 0 1 0 11" />
+                          )}
+                        </svg>
+                      </button>
+                    </div>
+                  )}
                   {m.ai && (
                     <button
                       type="button"
@@ -593,9 +683,18 @@ export default function GuideChat({
         )}
         {typing && (
           <div className="sg-msg from-umi sg-typing" aria-label="Umi is typing">
-            <i />
-            <i />
-            <i />
+            {inApp ? (
+              <span className="sg-thinking">
+                <Umi size={26} talking />
+                <span>Umi is thinking…</span>
+              </span>
+            ) : (
+              <>
+                <i />
+                <i />
+                <i />
+              </>
+            )}
           </div>
         )}
       </div>
@@ -637,6 +736,7 @@ export default function GuideChat({
           if (!text && !ready.length) return;
           dictating?.cancel();
           setQ("");
+          if (input.current) input.current.style.height = "";
           setSharing([]);
           setPicNote(null);
           void askFree(text, { files: ready, auto: true });
@@ -661,33 +761,59 @@ export default function GuideChat({
               aria-label="Add a picture"
               onClick={() => picker.current?.click()}
             >
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <rect x="3.5" y="5" width="17" height="14" rx="3" />
-                <circle cx="9" cy="10" r="1.8" />
-                <path d="m5 17 4.5-4.5 3 3 2.5-2.5L19 17" />
-              </svg>
+              {inApp ? (
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <rect x="3.5" y="5" width="17" height="14" rx="3" />
+                  <circle cx="9" cy="10" r="1.8" />
+                  <path d="m5 17 4.5-4.5 3 3 2.5-2.5L19 17" />
+                </svg>
+              )}
             </button>
           </>
         )}
         <label className="sr-only" htmlFor="sg-q">
           Ask Umi
         </label>
-        <input
-          ref={input}
-          id="sg-q"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={
-            dictating
-              ? "Listening…"
-              : sharing.length
-                ? "Ask me about it, or what to do with it…"
-                : ai
-                  ? "Ask me anything, or ask me to do it…"
-                  : "Ask me how to…"
-          }
-          autoComplete="off"
-        />
+        {inApp ? (
+          <textarea
+            ref={input}
+            id="sg-q"
+            rows={1}
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              grow(e.target);
+            }}
+            onKeyDown={(e) => {
+              // Enter sends on a computer; on a phone it starts a new line (send with the arrow)
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                matchMedia("(hover: hover)").matches
+              ) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            placeholder={placeholder}
+            autoComplete="off"
+          />
+        ) : (
+          <input
+            ref={input}
+            id="sg-q"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={placeholder}
+            autoComplete="off"
+          />
+        )}
+        {inApp && <span className="sg-gap" aria-hidden="true" />}
         {canTalk && (
           <button
             type="button"
@@ -718,8 +844,14 @@ export default function GuideChat({
             </svg>
           </button>
         ) : (
-          <button type="submit" aria-label="Ask">
-            ↑
+          <button type="submit" aria-label="Ask" className="sg-send">
+            {inApp ? (
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M12 19V5M6 11l6-6 6 6" />
+              </svg>
+            ) : (
+              "↑"
+            )}
           </button>
         )}
       </form>
@@ -861,6 +993,150 @@ function ChangeCard({
   );
 }
 
+/** The message box grows with what she writes (up to about six lines) */
+function grow(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+}
+
+const SUGGESTIONS = [
+  {
+    title: "Add work to my portfolio",
+    sub: "Share photos or a reel, I’ll place them",
+    text: "Add these to my portfolio: ",
+    pick: true,
+    icon: "M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5zM4 15l4.5-4.5 4 4 2.5-2.5L20 17M15.5 9.5h.01",
+  },
+  {
+    title: "Hooks for a UGC ad",
+    sub: "Scroll-stopping first lines",
+    text: "Write me 5 scroll-stopping hooks for a UGC ad about ",
+    icon: "M5 6.5h14M5 12h9M5 17.5h11",
+  },
+  {
+    title: "A new hero picture",
+    sub: "Painted in your brand’s style",
+    text: "Make me a new hero picture: ",
+    icon: "M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1L5 10.5l5.1-1.9z",
+  },
+  {
+    title: "Plan a CaitlyGen video",
+    sub: "Brief it, then send it as a draft",
+    text: "Help me plan a CaitlyGen video for ",
+    icon: "M5 7.5A2.5 2.5 0 0 1 7.5 5h6A2.5 2.5 0 0 1 16 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-6A2.5 2.5 0 0 1 5 16.5zM16 10l4-2.5v9L16 14",
+  },
+];
+
+/** The Umi app's first screen: Umi, a greeting for the time of day, and ideas to start from */
+function Welcome({
+  onPick,
+  onGuide,
+}: {
+  onPick: (text: string, pick?: boolean) => void;
+  onGuide: () => void;
+}) {
+  const [hello, setHello] = useState("Hello");
+  useEffect(() => {
+    const h = new Date().getHours();
+    setHello(h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
+  }, []);
+  return (
+    <section className="sg-welcome" aria-labelledby="sg-hello">
+      <span className="sg-welcome-umi">
+        <Umi size={76} />
+      </span>
+      <h2 id="sg-hello">
+        {hello}, <em>Oméa</em>
+      </h2>
+      <p>What shall we create today?</p>
+      <div className="sg-ideas">
+        {SUGGESTIONS.map((x) => (
+          <button key={x.title} type="button" className="sg-idea" onClick={() => onPick(x.text, x.pick)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d={x.icon} />
+            </svg>
+            <b>{x.title}</b>
+            <span>{x.sub}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="sg-guide-link" onClick={onGuide}>
+        Or browse your guide →
+      </button>
+    </section>
+  );
+}
+
+/**
+ * Umi's words, set like a good chat app: paragraphs, numbered and bulleted
+ * lists. `live`: each word is its own span, so new words fade in as they come.
+ */
+function Rich({ text, live = false }: { text: string; live?: boolean }) {
+  let w = 0; // a running word count, so each word keeps its key as more arrive
+  const words = (line: string) =>
+    live
+      ? line.split(/(\s+)/).map((part) =>
+          !part || /^\s+$/.test(part) ? (
+            part
+          ) : (
+            <span key={w++} className="sg-w">
+              {part}
+            </span>
+          ),
+        )
+      : line;
+  type Block = { kind: "p" | "ol" | "ul"; lines: string[] };
+  const blocks: Block[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    const kind = /^\s*\d+[.)]\s+/.test(line)
+      ? "ol"
+      : /^\s*[-•*]\s+/.test(line)
+        ? "ul"
+        : line.trim()
+          ? "p"
+          : null;
+    if (!kind) {
+      blocks.push({ kind: "p", lines: [] }); // a blank line ends a paragraph
+      continue;
+    }
+    const body = kind === "p" ? line : line.replace(/^\s*(\d+[.)]|[-•*])\s+/, "");
+    const last = blocks.at(-1);
+    if (last && last.kind === kind && (kind !== "p" || last.lines.length)) last.lines.push(body);
+    else blocks.push({ kind, lines: [body] });
+  }
+  return (
+    <div className="sg-rich" role={live ? "text" : undefined} aria-label={live ? text : undefined}>
+      {blocks
+        .filter((b) => b.lines.length)
+        .map((b, i) =>
+          b.kind === "p" ? (
+            <p key={i}>
+              {b.lines.map((l, j) => (
+                <span key={j}>
+                  {j > 0 && <br />}
+                  {words(l)}
+                </span>
+              ))}
+            </p>
+          ) : b.kind === "ol" ? (
+            <ol key={i}>
+              {b.lines.map((l, j) => (
+                <li key={j}>{words(l)}</li>
+              ))}
+            </ol>
+          ) : (
+            <ul key={i}>
+              {b.lines.map((l, j) => (
+                <li key={j}>{words(l)}</li>
+              ))}
+            </ul>
+          ),
+        )}
+    </div>
+  );
+}
+
 /**
  * A new reply, appearing word by word (like a reply being written), each word
  * fading in. Long replies go faster, so none takes more than about 3 seconds.
@@ -870,7 +1146,7 @@ function ChangeCard({
 function Reveal({ text, onDone }: { text: string; onDone: () => void }) {
   const words = useRef(text.split(/(\s+)/));
   const [shown, setShown] = useState(0);
-  const me = useRef<HTMLParagraphElement>(null);
+  const me = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
@@ -896,17 +1172,9 @@ function Reveal({ text, onDone }: { text: string; onDone: () => void }) {
     return () => clearInterval(timer);
   }, []);
   return (
-    <p className="sg-text" ref={me} aria-label={text}>
-      {words.current.slice(0, shown).map((w, i) =>
-        /^\s+$/.test(w) ? (
-          w
-        ) : (
-          <span key={i} className="sg-w" aria-hidden="true">
-            {w}
-          </span>
-        ),
-      )}
-    </p>
+    <div ref={me}>
+      <Rich text={words.current.slice(0, shown).join("")} live />
+    </div>
   );
 }
 
