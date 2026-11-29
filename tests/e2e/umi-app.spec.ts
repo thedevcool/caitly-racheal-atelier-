@@ -72,6 +72,28 @@ test("the microphone and voice chat show only where they can work", async ({ pag
   await expect(page.getByRole("dialog").getByRole("button", { name: "Add a picture" })).toBeVisible();
 });
 
+test("the app is kept on the phone: it opens with no internet, and the guidebook still answers", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  // the offline helper installs, then looks after the app's pages
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Umi", exact: true })).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Umi", exact: true })).toBeVisible();
+  // CI has no AI keys, so the guidebook answers: it lives on the phone too
+  await page.getByRole("textbox", { name: "Ask Umi" }).fill("How do I set my prices?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByText("Turn on Published and tap Save package.")).toBeVisible();
+  await context.setOffline(false);
+});
+
 test("Tools: My Portfolio opens the admin, CaitlyGen opens her studio", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/chat");

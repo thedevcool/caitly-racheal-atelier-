@@ -167,7 +167,8 @@
   align-items: center;
   gap: 8px;
 }
-.ua-new {
+.ua .ua-new {
+  /* .ua: beats the admin's own link colour (it made this text invisible) */
   flex: 1;
   display: grid;
   place-items: center;
@@ -252,10 +253,16 @@
   display: flex;
   justify-content: center;
 }
-@media (min-width: 801px) {
+/* On a computer (wide screen and a mouse), the history stays beside the chat.
+   Phones and tablets, whatever their width, keep the slide-in drawer. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .ua-drawer {
     transform: none;
     position: relative;
+    grid-column: 1;
+    grid-row: 2;
+    width: auto;
+    padding-top: 10px;
     box-shadow: none;
     border-right: 1px solid rgba(26, 23, 21, 0.08);
   }
@@ -266,9 +273,15 @@
   }
   .ua-top {
     grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .ua-main {
+    grid-column: 2;
+    grid-row: 2;
   }
   .ua-scrim,
-  .ua-top > .ua-icon {
+  .ua-top > .ua-icon,
+  .ua-drawer-top > .ua-icon {
     display: none;
   }
 }
