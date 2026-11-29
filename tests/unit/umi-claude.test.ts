@@ -11,7 +11,7 @@ vi.mock("@/lib/umiClaude", () => ({
 }));
 
 import { describeImage, rotate, type Provider } from "@/lib/umiAi";
-import { paint } from "@/lib/umiImage";
+import { paint, paintTrouble } from "@/lib/umiImage";
 
 const gemini: Provider = { id: "gemini", base: "https://gemini.test", key: "g", model: "m" };
 const ok = (content: string) =>
@@ -82,44 +82,97 @@ describe("painting pictures", () => {
   });
   const png = Buffer.from("fake-png").toString("base64");
 
-  it("uses OpenRouter's free image models first", async () => {
+  const models = {
+    data: [
+      {
+        id: "free/painter",
+        architecture: { output_modalities: ["image"] },
+        pricing: { prompt: "0", completion: "0", image: "0" },
+      },
+      {
+        id: "paid/painter",
+        architecture: { output_modalities: ["image"] },
+        pricing: { prompt: "0.000001", completion: "0" },
+      },
+      {
+        id: "free/writer",
+        architecture: { output_modalities: ["text"] },
+        pricing: { prompt: "0", completion: "0" },
+      },
+    ],
+  };
+  const res = (body: unknown, status = 200, type = "application/json") =>
+    ({
+      ok: status < 300,
+      status,
+      headers: new Headers({ "content-type": type }),
+      json: async () => body,
+      arrayBuffer: async () => new Uint8Array(Buffer.alloc(2000, 1)).buffer,
+    }) as unknown as Response;
+
+  it("looks up OpenRouter's free picture models (never a stale list), and paints with one", async () => {
     process.env.OPENROUTER_API_KEY = "o";
-    const f = vi.fn(
-      async () =>
-        ({
-          ok: true,
-          json: async () => ({
+    process.env.POLLINATIONS = "off";
+    const f = vi.fn(async (url: string) =>
+      url.endsWith("/models")
+        ? res(models)
+        : res({
             choices: [{ message: { images: [{ image_url: { url: `data:image/png;base64,${png}` } }] } }],
           }),
-        }) as Response,
     );
     vi.stubGlobal("fetch", f);
     const out = await paint("ivory silk", "16:9");
     expect(out?.by).toBe("openrouter");
     expect(out?.data.toString()).toBe("fake-png");
-    const body = JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    const call = f.mock.calls.find((c) => String(c[0]).includes("chat/completions")) as unknown as [
+      string,
+      RequestInit,
+    ];
+    const body = JSON.parse(String(call[1].body));
+    expect(body.model).toBe("free/painter"); // free, makes pictures: not the paid one, not a writer
     expect(body.modalities).toEqual(["image", "text"]);
     expect(body.image_config).toEqual({ aspect_ratio: "16:9" });
   });
 
-  it("falls back to Cloudflare Flux, and gives up quietly when nothing can paint", async () => {
+  it("falls back to Cloudflare, then Pollinations, and says the real reason when nothing can paint", async () => {
     process.env.OPENROUTER_API_KEY = "o";
     process.env.CLOUDFLARE_ACCOUNT_ID = "acc";
     process.env.CLOUDFLARE_API_TOKEN = "tok";
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.includes("cloudflare")
-          ? ({ ok: true, json: async () => ({ result: { image: png } }) } as Response)
-          : ({ ok: false, json: async () => ({}) } as Response),
+        url.endsWith("/models")
+          ? res(models)
+          : url.includes("cloudflare")
+            ? res({ result: { image: png } })
+            : res({ error: { message: "No endpoints found" } }, 404),
       ),
     );
     expect((await paint("silk"))?.by).toBe("cloudflare");
+
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: false, json: async () => ({}) }) as Response),
+      vi.fn(async (url: string) =>
+        url.endsWith("/models")
+          ? res(models)
+          : url.includes("pollinations")
+            ? res(null, 200, "image/jpeg")
+            : res({}, 503),
+      ),
     );
-    expect(await paint("silk")).toBeNull();
+    expect((await paint("silk"))?.by).toBe("pollinations");
+
+    process.env.POLLINATIONS = "off";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/models") ? res(models) : res({ error: "Rate limit exceeded" }, 429),
+      ),
+    );
+    const why: string[] = [];
+    expect(await paint("silk", "16:9", why)).toBeNull();
+    expect(why.join(" ")).toMatch(/429/);
+    expect(paintTrouble(why)).toMatch(/limit/);
     expect(await paint("   ")).toBeNull();
   });
 });

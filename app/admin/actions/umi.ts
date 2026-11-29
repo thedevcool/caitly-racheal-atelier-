@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { CAITLYGEN_URL, CG_TOOLS, cgCall, cgOn, cgToolGuide, type CgTool } from "@/lib/caitlygen";
 import { importVideo, pollUpdates, studioUrl, takeNews } from "@/lib/umiStudio";
 import { storageMode } from "@/lib/mediaSave";
-import { canPaint, paint, savePainted, type Aspect } from "@/lib/umiImage";
+import { canPaint, paint, paintTrouble, savePainted, type Aspect } from "@/lib/umiImage";
 import { canDraw, draw } from "@/lib/umiDraw";
 import {
   describeImage,
@@ -292,7 +292,11 @@ async function answerUmi(
   if (rotated && studioChanges.length)
     rotated = { ...rotated, changes: [...rotated.changes, ...studioChanges] };
   // Every answer gets Show me how / Take me there: if the provider named no topic, Umi picks the closest
-  const out = rotated && { ...rotated, topic: rotated.topic ?? closestTopic(last.text, rotated.text) };
+  const out = rotated && {
+    ...rotated,
+    // a picture reply is about the picture: no guidebook buttons under it
+    topic: rotated.images.length ? null : (rotated.topic ?? closestTopic(last.text, rotated.text)),
+  };
   if (out) {
     // check every change Umi prepared, exactly as Apply will
     const proposals: Proposal[] = [];
@@ -335,17 +339,18 @@ async function answerUmi(
       ) as Aspect;
       // A drawing is Claude's own; a picture is painted by an image service. A
       // drawing is never passed off as a photo: if painting fails, she's told.
+      const why: string[] = [];
       const painted = drawing
         ? await draw(img.prompt, aspect)
         : canPaint()
-          ? await paint(img.prompt, aspect)
+          ? await paint(img.prompt, aspect, why)
           : null;
       if (!painted) {
         problems.push(
           drawing
             ? "I couldn’t draw that just now. Ask me again in a moment."
             : canPaint()
-              ? "The picture service is busy just now, so I couldn’t paint it. Ask me again in a minute and I’ll try once more."
+              ? `I couldn’t paint it: ${paintTrouble(why)}. Ask me again in a little while.`
               : "I can’t paint realistic pictures yet: ask your developer to switch on an image service.",
         );
         continue;
