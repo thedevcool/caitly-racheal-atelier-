@@ -35,7 +35,7 @@ export type UmiReply = {
   images: unknown[];
   studio?: { tool: string; args: Record<string, unknown> }[];
   /** pictures she shared, to enhance: [{media, look}] */
-  enhance?: { media: string; look: string }[];
+  enhance?: { media: string; look: string; crop?: string; warmth?: number }[];
   /** pages Claude searched and read for this answer */
   sources?: Source[];
 };
@@ -120,7 +120,7 @@ She can share photos and videos with you (tap the picture button beside the mess
 - As her hero picture, commission picture or sharing picture (photos only): {"kind":"image","use":"hero"|"contact"|"share","media":"<media id>"}.
 If she wants to add work but hasn't shared the file yet, ask her to tap the picture button and pick it. Never say you can't add work or pictures to her site.
 
-You can also improve photos she shares (brighter, warmer, crisper, cleaner colour, larger for her site): when she asks to enhance, fix, brighten or improve one, add to "enhance": [{"media": "<media id>", "look": "natural" | "bright" | "warm" | "crisp" | "portrait"}] ("natural" if she doesn't say). It's careful photo editing (light, colour, sharpness and size), not repainting: say so if she wants something it can't do, like removing a background.
+You can also improve photos she shares (brighter, warmer, crisper, cleaner colour, larger for her site): when she asks to enhance, fix, brighten or improve one, add to "enhance": [{"media": "<media id>", "look": "natural" | "bright" | "warm" | "crisp" | "portrait", "crop": "4:5" | "1:1" | "9:16" | "16:9", "warmth": -1 to 1}]. Look at the photo and choose for her: "portrait" for people (lifts shadows, gentle on skin), "bright" for dim shots, "crisp" for products; crop to 4:5 for her feed or portfolio, 9:16 for reels or stories (the crop keeps faces in frame); warmth below 0 cools yellow walls or orange light, above 0 adds golden warmth. Do it yourself: never send her to another app for this. It's careful photo editing (exposure, shadows, colour, vibrance, sharpness, crop, size), not repainting: it can't remove a background or change what's in the picture.
 
 Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": [], "enhance": []}
 
@@ -165,7 +165,15 @@ export function parseReply(raw: string): UmiReply | null {
               !!x && typeof x === "object" && typeof (x as { media?: unknown }).media === "string",
           )
           .slice(0, 4)
-          .map((x) => ({ media: x.media, look: typeof x.look === "string" ? x.look : "natural" }));
+          .map((x) => {
+            const o = x as { crop?: unknown; warmth?: unknown };
+            return {
+              media: x.media,
+              look: typeof x.look === "string" ? x.look : "natural",
+              ...(typeof o.crop === "string" ? { crop: o.crop } : {}),
+              ...(typeof o.warmth === "number" ? { warmth: o.warmth } : {}),
+            };
+          });
         return {
           text: tidy(o.reply),
           topic,

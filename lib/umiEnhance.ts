@@ -33,16 +33,37 @@ async function original(url: string): Promise<Buffer> {
   return Buffer.from(await r.arrayBuffer());
 }
 
+export type Crop = "4:5" | "1:1" | "9:16" | "16:9";
+/** -1 (cooler: yellow walls, orange light) … 0 … 1 (warmer, golden) */
+export type Options = { crop?: Crop; warmth?: number };
+
+const RATIO: Record<Crop, number> = { "4:5": 4 / 5, "1:1": 1, "9:16": 9 / 16, "16:9": 16 / 9 };
+
 /** The edit itself (exported for tests): returns a WebP */
-export async function develop(input: Buffer, look: Look = "natural"): Promise<Buffer> {
+export async function develop(input: Buffer, look: Look = "natural", o: Options = {}): Promise<Buffer> {
   const l = LOOKS[look] ?? LOOKS.natural;
-  const img = sharp(input, { failOn: "none" }).rotate(); // upright, by its camera's own tag
+  // upright (by its camera's own tag), then cropped around what matters
+  // (sharp's "attention" finds faces, skin and detail) if she wants a shape
+  let base = await sharp(input, { failOn: "none" }).rotate().toBuffer();
+  if (o.crop && RATIO[o.crop]) {
+    const m = await sharp(base).metadata();
+    const w = m.width ?? 0;
+    const h = m.height ?? 0;
+    const r = RATIO[o.crop];
+    const cw = Math.round(w / h > r ? h * r : w);
+    const ch = Math.round(w / h > r ? h : w / r);
+    if (cw && ch)
+      base = await sharp(base)
+        .resize(cw, ch, { fit: "cover", position: sharp.strategy.attention })
+        .toBuffer();
+  }
+  const img = sharp(base);
   const meta = await img.metadata();
   const long = Math.max(meta.width ?? 0, meta.height ?? 0);
   // small pictures are enlarged (up to 2x, to about 2000px) so they hold up on her site
   const target = long && long < 2000 ? Math.min(long * 2, 2000) : Math.min(long || 2400, 2400);
   // Exposure: how bright it is now, lifted (or calmed) towards a well-exposed photo
-  const stats = await sharp(input, { failOn: "none" }).stats();
+  const stats = await sharp(base).stats();
   const mean = stats.channels.slice(0, 3).reduce((t, c) => t + c.mean, 0) / 3 || 128;
   const exposure = Math.min(1.45, Math.max(0.9, 128 / mean));
   let p = img
@@ -50,23 +71,30 @@ export async function develop(input: Buffer, look: Look = "natural"): Promise<Bu
     .gamma(Math.max(1, l.gamma))
     .modulate({ brightness: exposure * l.bright, saturation: l.sat })
     .linear(1.06, -128 * 0.06); // a little contrast around the midtones
-  // warmth: a touch more red, a touch less blue (colour stays true; tint() would wash it out)
-  if (l.warm)
+  // shadows: lifted gently where it's dark, so faces glow evenly (bright and portrait)
+  if (look === "bright" || look === "portrait") p = p.clahe({ width: 64, height: 64, maxSlope: 2 });
+  // warmth: a touch more red and less blue (or the other way to cool yellow light);
+  // colour stays true (tint() would wash it out)
+  const warm = Math.max(-1, Math.min(1, o.warmth ?? l.warm));
+  if (warm)
     p = p.recomb([
-      [1 + 0.06 * l.warm, 0, 0],
-      [0, 1 + 0.01 * l.warm, 0],
-      [0, 0, 1 - 0.08 * l.warm],
+      [1 + 0.06 * warm, 0, 0],
+      [0, 1 + 0.01 * warm, 0],
+      [0, 0, 1 - 0.08 * warm],
     ]);
   p = p.sharpen({ sigma: 0.8 * l.sharpen, m1: 0.6, m2: 2.2 * l.sharpen });
   return p.webp({ quality: 90, smartSubsample: true }).toBuffer();
 }
 
 /** Enhance one of her pictures; returns the new one (and the original's link, to compare) */
-export async function enhance(mediaId: string, look: string) {
+export async function enhance(mediaId: string, look: string, o: Options = {}) {
   const media = await db.media.findUnique({ where: { id: mediaId } });
   if (!media || media.kind !== "IMAGE") throw new Error("I can only enhance photos, not videos.");
   const name = (look in LOOKS ? look : "natural") as Look;
-  const out = await develop(await original(media.url), name);
+  const out = await develop(await original(media.url), name, {
+    crop: o.crop && o.crop in RATIO ? o.crop : undefined,
+    warmth: typeof o.warmth === "number" && Number.isFinite(o.warmth) ? o.warmth : undefined,
+  });
   const made = await createMediaFromBuffer(out);
   const alt = media.alt ? `${media.alt} (enhanced)` : "Enhanced photo";
   await db.media.update({ where: { id: made.id }, data: { alt } });

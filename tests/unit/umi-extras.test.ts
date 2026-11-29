@@ -38,6 +38,16 @@ describe("Umi's darkroom (enhancing her photos)", () => {
     expect(Object.keys(LOOKS)).toEqual(["natural", "bright", "warm", "crisp", "portrait"]);
   });
 
+  it("crops to her feed's shape, and cools yellow light when asked", async () => {
+    const out = await develop(await dim(), "portrait", { crop: "4:5", warmth: -1 });
+    const m = await sharp(out).metadata();
+    expect(m.width! / m.height!).toBeCloseTo(4 / 5, 2);
+    const [r, , b] = (await sharp(out).stats()).channels;
+    const [r0, , b0] = (await sharp(await develop(await dim(), "portrait", { crop: "4:5" })).stats())
+      .channels;
+    expect(r.mean - b.mean).toBeLessThan(r0.mean - b0.mean);
+  });
+
   it("reads Umi's enhance requests", () => {
     const out = parseReply(
       JSON.stringify({

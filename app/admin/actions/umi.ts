@@ -8,7 +8,7 @@ import { ACTION_WORDS, targetOf, type Proposal, type UmiChange } from "@/lib/umi
 import { headers } from "next/headers";
 import { askClaude, claudeOn } from "@/lib/umiClaude";
 import { canHear, canSpeak } from "@/lib/umiVoice";
-import { enhance } from "@/lib/umiEnhance";
+import { enhance, type Crop } from "@/lib/umiEnhance";
 import { notify, publicKey, validSubscription } from "@/lib/umiPush";
 import type { Source } from "@/lib/umiClaude";
 import { createHash } from "node:crypto";
@@ -404,7 +404,10 @@ async function answerUmi(
     for (const e of out.enhance ?? []) {
       if (Date.now() - started > 200_000) break;
       try {
-        const done = await enhance(e.media, e.look);
+        const done = await enhance(e.media, e.look, {
+          crop: e.crop as Crop | undefined,
+          warmth: e.warmth,
+        });
         pictures.push({ id: done.id, src: done.src, alt: done.alt, was: done.was });
       } catch (err) {
         problems.push(err instanceof Error ? err.message : "I couldn’t enhance that photo.");
