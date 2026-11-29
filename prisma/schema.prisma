@@ -207,3 +207,24 @@ model UmiMessage {
 
   @@index([chatId, createdAt])
 }
+
+/// added: news from CaitlyGen (her AI UGC studio), shown in the Umi app until she's seen it.
+/// `key` makes each event arrive once, whether by webhook or by polling.
+model UmiNotice {
+  id        String    @id @default(cuid())
+  key       String    @unique
+  videoId   String
+  kind      String // created | script_ready | rendered | failed | rated | results_added
+  title     String
+  createdAt DateTime  @default(now())
+  seenAt    DateTime?
+
+  @@index([seenAt, createdAt])
+}
+
+/// added: small things Umi keeps between visits (e.g. CaitlyGen's update cursor)
+model UmiKV {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

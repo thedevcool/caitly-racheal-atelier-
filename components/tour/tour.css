@@ -932,6 +932,36 @@
   opacity: 0.7;
 }
 
+/* What Umi did in CaitlyGen: a link to open it there */
+.sg-studio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #1a1715;
+  color: #ede6da;
+  text-decoration: none;
+  font-size: 14px;
+}
+.sg-studio > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-studio b {
+  color: #d4b47a;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sg-studio-go {
+  flex: none;
+  font-weight: 600;
+}
+
 /* Calm under reduced motion: everything simply appears, Umi rests */
 @media (prefers-reduced-motion: reduce) {
   .st *,

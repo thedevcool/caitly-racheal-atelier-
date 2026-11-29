@@ -233,6 +233,35 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
+    id: "umi-caitlygen",
+    cat: "umi",
+    q: "Can Umi work with CaitlyGen?",
+    keys: [
+      "caitlygen",
+      "send to caitlygen",
+      "ugc studio",
+      "draft in caitlygen",
+      "my videos",
+      "video is ready",
+    ],
+    steps: [
+      "Plan an ad idea with me in the Umi app, then say “send it to CaitlyGen”. It arrives there as a “✦ From Umi” draft, with our plan beside it.",
+      "You finish it in CaitlyGen: the script, the voice and the video are always yours to start (I never spend anything there).",
+      "When a video is ready, I tell you here. Tap Add it to my portfolio, and I bring it in as a new piece in your Screening Room, with a snap to check.",
+      "In CaitlyGen, “Send to Umi” on a finished video does the same. Ask me about your videos any time: what worked, your playbook, ideas for the next one.",
+    ],
+    link: { label: "Open the Umi app", href: "/admin/chat" },
+    how: [
+      {
+        id: "ask",
+        path: "/admin/chat",
+        target: [".sg-ask"],
+        title: "Plan it with me",
+        text: "Tell me your idea, we shape it together, then say “send it to CaitlyGen”. I’ll send it as a draft for you to finish there.",
+      },
+    ],
+  },
+  {
     id: "umi-voice",
     cat: "umi",
     q: "Can I talk to Umi instead of typing?",
