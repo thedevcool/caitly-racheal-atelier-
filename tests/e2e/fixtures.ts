@@ -15,6 +15,8 @@ export const test = base.extend({
         sessionStorage.setItem("atelier-intro", "1");
         sessionStorage.setItem("atelier-seen", JSON.stringify("*"));
         localStorage.setItem("atelier-tour-done", "1"); // Umi's tour doesn't start by itself
+        sessionStorage.setItem("umi-opened", "1"); // nor the Umi app's opening screen
+        localStorage.setItem("umi-intro-seen", "1"); // or its intro cards
       } catch {}
     });
     await provide(page);

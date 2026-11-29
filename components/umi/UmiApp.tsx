@@ -12,6 +12,8 @@ import {
 import { startTour } from "@/lib/tour";
 import { Umi } from "@/components/tour/Umi";
 import { InstallUmi } from "./InstallUmi";
+import { replayIntro, UmiIntro } from "./UmiIntro";
+import { UmiSplash } from "./UmiSplash";
 
 const GuideChat = dynamic(() => import("@/components/tour/GuideChat"), { ssr: false });
 
@@ -69,6 +71,8 @@ export function UmiApp({
 
   return (
     <div className="ua">
+      <UmiSplash />
+      <UmiIntro delay={2800} />
       <header className="ua-top">
         <button
           type="button"
@@ -113,6 +117,18 @@ export function UmiApp({
                 <b>CaitlyGen ↗</b>
                 <span>Your AI UGC studio</span>
               </a>
+              <button
+                type="button"
+                role="menuitem"
+                className="ua-item"
+                onClick={() => {
+                  setTools(false);
+                  replayIntro();
+                }}
+              >
+                <b>Watch the intro</b>
+                <span>Meet Umi again</span>
+              </button>
               <button
                 type="button"
                 role="menuitem"

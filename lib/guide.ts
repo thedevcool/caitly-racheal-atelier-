@@ -152,6 +152,7 @@ export const GUIDE: GuideEntry[] = [
       "Tap ☰, then Get the Umi app. On Android it installs in one tap; on iPhone, tap Share, then Add to Home Screen.",
       "In the app, ☰ shows all your chats so you can go back to them, and Tools opens My Portfolio or CaitlyGen.",
       "You can talk to me about anything there: your portfolio, CaitlyGen ideas, scripts, captions, your brand.",
+      "To see the welcome cards again, tap Tools, then Watch the intro.",
     ],
     link: { label: "Open the Umi app", href: "/admin/chat" },
     how: [

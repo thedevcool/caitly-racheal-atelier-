@@ -1,3 +1,4 @@
+import { test as plain } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { ADMIN_EMAIL, ADMIN_PASSWORD, signIn } from "./helpers";
 
@@ -57,3 +58,32 @@ test("Tools: My Portfolio opens the admin, CaitlyGen opens her studio", async ({
   // and the dashboard leads back to the app
   await expect(page.getByRole("link", { name: "✦ Umi app" })).toHaveAttribute("href", "/admin/chat");
 });
+
+plain(
+  "the app opens with Umi and the tagline, then the intro cards (once), which can be watched again",
+  async ({ browser }) => {
+    const context = await browser.newContext();
+    await context.addInitScript(() => localStorage.setItem("atelier-tour-done", "1"));
+    const page = await context.newPage();
+    await signIn(page);
+    await page.goto("/admin/chat");
+    await expect(page.getByRole("status", { name: /Made for you personally, Oméa/ })).toBeVisible();
+
+    const intro = page.getByRole("dialog", { name: /Hi Oméa, I’m Umi/ });
+    await expect(intro).toBeVisible({ timeout: 8000 });
+    for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: /Let’s begin/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // not again on the next visit (not even the opening screen, in the same session)…
+    await page.reload();
+    await page.waitForTimeout(3500);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("status", { name: /Made for you personally/ })).toHaveCount(0);
+    // …but any time from Tools
+    await page.getByRole("button", { name: "Tools" }).click();
+    await page.getByRole("menuitem", { name: /Watch the intro/ }).click();
+    await expect(page.getByRole("dialog", { name: /Hi Oméa, I’m Umi/ })).toBeVisible();
+    await context.close();
+  },
+);

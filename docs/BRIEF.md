@@ -573,7 +573,10 @@ TURNSTILE_SECRET_KEY=
   app window; a "Umi" button in the admin header leads back when running as the app) and CaitlyGen
   (`https://caitlygen.getojaa.com`). Sign-in returns to the app via a checked `next` (`safeNext`). Umi's order is
   Claude → free models → Umi's own memory; Claude's answers are saved and shown to the free models as examples.
-  CaitlyGen / MCP handoff: `docs/UMI_CAITLYGEN.md`.
+  CaitlyGen / MCP handoff: `docs/UMI_CAITLYGEN.md`. Opening screen (`UmiSplash`: Umi floats in among sparkles
+  with the tagline "Made for you personally, Oméa…", once per app session, tap to skip), a floating-Umi loading
+  screen (`app/admin/chat/loading.tsx`), and six swipeable intro cards (`UmiIntro`) on the first open, replayable
+  from Tools → Watch the intro. Tests mark both as seen in the fixtures.
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form
   after its action runs and that would wipe unsaved edits on a failed save. Uploads go browser → Vercel Blob,
