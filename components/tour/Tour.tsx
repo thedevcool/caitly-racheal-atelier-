@@ -33,13 +33,16 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
   const [state, setState] = useState<TourState>(() => readTour() ?? { i: 0, paths: {} });
   const [rect, setRect] = useState<Rect | null>(null);
   const [perch, setPerch] = useState<{ x: number; y: number } | null>(null); // the card's top edge
-  const [ready, setReady] = useState(false);
+  // The step that is framed and ready. Tied to the step index, so "ready" can
+  // never be left over from the previous step while the next one loads.
+  const [readyAt, setReadyAt] = useState(-1);
   const [hop, setHop] = useState(0);
   const target = useRef<HTMLElement | null>(null);
   const dir = useRef(1);
   const arrived = useRef(-1); // the step whose page we've reached
   const card = useRef<HTMLDivElement>(null);
   const step = TOUR[state.i];
+  const ready = readyAt === state.i;
 
   const go = useCallback(
     (i: number) => {
@@ -67,7 +70,6 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
   useEffect(() => {
     if (!step) return;
     let stop = false;
-    setReady(false);
     target.current = null;
     (async () => {
       // Where should this step be? Its own path, a link it follows, the path
@@ -113,7 +115,7 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
       }
       if (stop) return;
       setHop((h) => h + 1);
-      setReady(true);
+      setReadyAt(state.i);
     })();
     return () => {
       stop = true;

@@ -38,10 +38,14 @@ test("the tour starts on first sign-in, walks the public site, and comes back to
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("dialog", { name: "Your headline" })).toBeVisible();
 
-  // walk on until the tour is back in the admin
-  for (let i = 0; i < 20 && !/\/admin$/.test(page.url()); i++) {
+  // walk on, one step at a time, until the tour is back in the admin
+  const title = page.locator("#tour-title");
+  for (let i = 0; i < 20; i++) {
     await page.locator(".st[data-ready]").waitFor();
+    const now = await title.textContent();
+    if (now === "Back in your admin") break;
     await page.getByRole("button", { name: "Next" }).click();
+    await expect(title).not.toHaveText(now ?? "", { timeout: 15000 });
   }
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("dialog", { name: "Back in your admin" })).toBeVisible();
