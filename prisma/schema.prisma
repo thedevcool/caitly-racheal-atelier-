@@ -228,3 +228,10 @@ model UmiKV {
   value     Json
   updatedAt DateTime @updatedAt
 }
+
+/// added: phones and computers that get a notification when Umi replies
+model UmiPush {
+  endpoint  String   @id
+  keys      Json // { p256dh, auth }
+  createdAt DateTime @default(now())
+}

@@ -9,17 +9,20 @@ import "./tour.css";
 export function Umi({
   size = 56,
   talking = false,
+  still = false,
   look = { x: 0, y: 0 },
   className = "",
 }: {
   size?: number;
   talking?: boolean;
+  /** no idle floating, breathing or blinking (small Umis in a busy screen) */
+  still?: boolean;
   look?: { x: number; y: number };
   className?: string;
 }) {
   return (
     <span
-      className={`umi${talking ? " is-talking" : ""}${className ? ` ${className}` : ""}`}
+      className={`umi${talking ? " is-talking" : ""}${still ? " is-still" : ""}${className ? ` ${className}` : ""}`}
       style={{ "--lx": `${look.x}px`, "--ly": `${look.y}px`, width: size, height: size } as CSSProperties}
       aria-hidden="true"
     >

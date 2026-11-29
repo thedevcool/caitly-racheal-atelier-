@@ -13,7 +13,7 @@
  * the chat is ever sent (no visitor data, no enquiries).
  */
 import { GUIDE } from "./guide";
-import { askClaude, askClaudeAboutImage, claudeOn } from "./umiClaude";
+import { askClaude, askClaudeAboutImage, claudeOn, type Source } from "./umiClaude";
 
 /**
  * `images`: what Umi sees of the photos (or a video's frame) she shared with
@@ -34,6 +34,10 @@ export type UmiReply = {
   changes: unknown[];
   images: unknown[];
   studio?: { tool: string; args: Record<string, unknown> }[];
+  /** pictures she shared, to enhance: [{media, look}] */
+  enhance?: { media: string; look: string; crop?: string; warmth?: number }[];
+  /** pages Claude searched and read for this answer */
+  sources?: Source[];
 };
 export type Provider = { id: Exclude<ProviderId, "claude">; base: string; key: string; model: string };
 
@@ -106,7 +110,9 @@ You can also create pictures. Whenever she asks for a picture, image, drawing or
 {"use": "chat" | "hero" | "contact" | "share" | "work:<id>" | "new:<room slug>", "prompt": "...", "alt": "...", "aspect": "16:9" | "4:5" | "1:1" | "9:16", "title": "...", "category": "..."}
 ("new:<room slug>" paints a brand-new piece for that room, with that title and category.)
 Add "draw": true for a graphic rather than a picture: a pattern, a soft abstract background, an ornament, a divider, a monogram-like mark or a simple line illustration. Those are drawn by you as vector art (no lettering). Anything photo-like (products, people, places, textures that must look real) is painted instead: leave "draw" out.
-Write "prompt" as an art director: subject, composition, light, palette, texture and mood, in her brand's style (editorial, luxurious, soft champagne, ivory and ink tones, silk and light, quiet Korean elegance) unless she asks otherwise. Never put words, letters, logos or real people's faces in the picture. "alt" is one plain sentence describing it. The picture is painted for her to look at first, and only goes on the site when she taps Apply.
+Write "prompt" as an art director: subject, composition, light, palette, texture and mood, in her brand's style (editorial, luxurious, soft champagne, ivory and ink tones, silk and light, quiet Korean elegance) unless she asks otherwise.
+People are welcome: models, a creator filming UGC, hands applying a serum, someone holding a product, a woman in a café. Unless she asks for an illustration, make it look like a real photograph: say so ("photorealistic editorial photograph"), and give the camera and lens (e.g. 85mm, shallow depth of field), the light (soft window light, golden hour), natural skin texture and real fabric, and the pose and expression. They are fictional people: never a real, named or recognisable person (no celebrities, no one from a photo she shared), and never words, letters or logos in the picture.
+"alt" is one plain sentence describing it.
 
 She can share photos and videos with you (tap the picture button beside the message box): her work, a screenshot, a design, a product, anything. Look carefully and talk about them with her: what you see, feedback, ideas, captions, how it could work for her brand or a UGC video. Each file she shares is already saved to her media, and you're told its media id. When she asks, put them on her site:
 - A new piece in a room (her portfolio): {"kind":"newWork","room":"<slug>","media":"<media id>","poster":"<poster id, for a video>","title":"...","category":"...","hook":"...","description":"...","externalUrl":"https://...","featured":false}. Write a short elegant title (and a category and hook from what you see) unless she gives them. Pick the room from what it is: UGC and video ads → the Screening Room; Etsy designs and printables → the Shopfront; websites → the Studio; research → the Library (use the slugs in "Her site right now"). One change per file, up to 3 at once; for more, add 3 and tell her to send the rest next.
@@ -114,7 +120,9 @@ She can share photos and videos with you (tap the picture button beside the mess
 - As her hero picture, commission picture or sharing picture (photos only): {"kind":"image","use":"hero"|"contact"|"share","media":"<media id>"}.
 If she wants to add work but hasn't shared the file yet, ask her to tap the picture button and pick it. Never say you can't add work or pictures to her site.
 
-Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": []}
+You can also improve photos she shares (brighter, warmer, crisper, cleaner colour, larger for her site): when she asks to enhance, fix, brighten or improve one, add to "enhance": [{"media": "<media id>", "look": "natural" | "bright" | "warm" | "crisp" | "portrait", "crop": "4:5" | "1:1" | "9:16" | "16:9", "warmth": -1 to 1}]. Look at the photo and choose for her: "portrait" for people (lifts shadows, gentle on skin), "bright" for dim shots, "crisp" for products; crop to 4:5 for her feed or portfolio, 9:16 for reels or stories (the crop keeps faces in frame); warmth below 0 cools yellow walls or orange light, above 0 adds golden warmth. Do it yourself: never send her to another app for this. It's careful photo editing (exposure, shadows, colour, vibrance, sharpness, crop, size), not repainting: it can't remove a background or change what's in the picture.
+
+Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": [], "enhance": []}
 
 Guidebook:
 ${knowledge()}`;
@@ -132,6 +140,7 @@ export function parseReply(raw: string): UmiReply | null {
         changes?: unknown;
         images?: unknown;
         studio?: unknown;
+        enhance?: unknown;
       };
       if (typeof o.reply === "string" && o.reply.trim()) {
         const topic = typeof o.topic === "string" && ids.has(o.topic) ? o.topic : null;
@@ -150,7 +159,29 @@ export function parseReply(raw: string): UmiReply | null {
                 ? (x.args as Record<string, unknown>)
                 : {},
           }));
-        return { text: tidy(o.reply), topic, changes, images, ...(studio.length ? { studio } : {}) };
+        const enhance = (Array.isArray(o.enhance) ? o.enhance : [])
+          .filter(
+            (x): x is { media: string; look?: unknown } =>
+              !!x && typeof x === "object" && typeof (x as { media?: unknown }).media === "string",
+          )
+          .slice(0, 4)
+          .map((x) => {
+            const o = x as { crop?: unknown; warmth?: unknown };
+            return {
+              media: x.media,
+              look: typeof x.look === "string" ? x.look : "natural",
+              ...(typeof o.crop === "string" ? { crop: o.crop } : {}),
+              ...(typeof o.warmth === "number" ? { warmth: o.warmth } : {}),
+            };
+          });
+        return {
+          text: tidy(o.reply),
+          topic,
+          changes,
+          images,
+          ...(studio.length ? { studio } : {}),
+          ...(enhance.length ? { enhance } : {}),
+        };
       }
     } catch {}
   }
@@ -190,6 +221,9 @@ How to use them:
 - Never pretend a draft exists until create_draft has returned. You can't write scripts, render or spend in CaitlyGen: she does that in the studio. Say so kindly if she asks.
 - Use list_videos, search_videos, get_video, get_playbook and get_portfolio_summary to answer questions about her videos and what works for her.
 - When a video is finished and she wants it on her site, call add_to_portfolio.`;
+
+export const WEB_NOTE =
+  "You can search the web and read pages. Use them whenever the answer depends on facts you might not know or that change: trends, prices, competitors, brands, products, news, platform rules, ideas backed by examples, or when she asks you to research or look something up. For research, search several angles and read the best sources before answering, then give a clear, practical summary. Mention your sources by name in the reply; their links are shown under it. Don't search for things you already know well or for changes to her site.";
 
 export const AUTO_NOTE =
   'When she asks you to change something, it is applied to her site straight away (each card has Undo). In "reply", say in the past tense what you changed, then ask her to check it in the snap below (or open it) and tell you if it\'s perfect or needs a tweak. If you offer alternatives for the same thing, put your favourite first: that one is applied, the others are shown for her to switch to. When she asks for a tweak, change it again from the site as it is now. When she says undo or put it back, set the value it had before (her chat shows each change as before → after).';
@@ -286,9 +320,12 @@ export async function rotate(
     const context = [site ? `Her site right now:\n${JSON.stringify(site)}` : "", note]
       .filter(Boolean)
       .join("\n\n");
+    const sources: Source[] = [];
     const raw = await askClaude({
       system: SYSTEM,
-      context: context || undefined,
+      web: true,
+      sources,
+      context: [context, WEB_NOTE].filter(Boolean).join("\n\n"),
       effort: site || pic >= 0 ? "medium" : "low",
       // thinking shares this budget: room for it and a long answer (an answer cut off is thrown away)
       maxTokens: site || pic >= 0 ? 16000 : 10000,
@@ -315,7 +352,7 @@ export async function rotate(
       }),
     });
     const out = raw ? parseReply(raw) : null;
-    if (out) return { ...out, by: "claude" };
+    if (out) return { ...out, by: "claude", ...(sources.length ? { sources: sources.slice(0, 6) } : {}) };
   }
   for (const p of list) {
     const out = await askProvider(p, history, site, examples, extras);

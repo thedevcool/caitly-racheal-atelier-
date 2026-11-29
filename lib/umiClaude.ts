@@ -41,27 +41,71 @@ function textOf(m: Anthropic.Beta.BetaMessage): string | null {
  * One request. `system` is the stable, cached part; `context` (the site as it
  * is now) changes every time, so it sits after the cache breakpoint.
  */
+export type Source = { title: string; url: string };
+
+/** Claude can look things up: web search, and reading the pages it finds */
+const WEB_TOOLS: Anthropic.Beta.BetaToolUnion[] = [
+  { type: "web_search_20260209", name: "web_search", max_uses: 5 },
+  { type: "web_fetch_20260209", name: "web_fetch", max_uses: 4 },
+];
+
+/** The pages Claude searched and read, for "Sources" under the answer */
+function sourcesOf(content: Anthropic.Beta.BetaContentBlock[], into: Source[]) {
+  const add = (url: unknown, title: unknown) => {
+    if (typeof url !== "string" || !/^https?:\/\//.test(url) || into.some((x) => x.url === url)) return;
+    into.push({
+      url,
+      title: typeof title === "string" && title.trim() ? title.trim().slice(0, 140) : new URL(url).hostname,
+    });
+  };
+  for (const b of content) {
+    if (b.type === "text")
+      for (const c of b.citations ?? []) if ("url" in c) add(c.url, "title" in c ? c.title : null);
+  }
+  // nothing cited: the search results it was given
+  if (!into.length)
+    for (const b of content)
+      if (b.type === "web_search_tool_result" && Array.isArray(b.content))
+        for (const r of b.content.slice(0, 4)) if (r.type === "web_search_result") add(r.url, r.title);
+}
+
 export async function askClaude(opts: {
   system: string;
   context?: string;
   messages: Anthropic.Beta.BetaMessageParam[];
   effort?: Effort;
   maxTokens?: number;
+  /** let Claude search the web and read pages; what it used lands in `sources` */
+  web?: boolean;
+  sources?: Source[];
 }): Promise<string | null> {
   if (!claudeOn()) return null;
   try {
-    const response = await claude().beta.messages.create({
-      model: CLAUDE_MODEL,
-      max_tokens: opts.maxTokens ?? 8000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: opts.effort ?? "low" },
-      system: [
-        { type: "text", text: opts.system, cache_control: { type: "ephemeral" } },
-        ...(opts.context ? [{ type: "text" as const, text: opts.context }] : []),
-      ],
-      messages: opts.messages,
-    });
+    const messages = [...opts.messages];
+    let response: Anthropic.Beta.BetaMessage | null = null;
+    // a long search can pause; carry on where it left off (a few times at most)
+    for (let turn = 0; turn < 4; turn++) {
+      response = await claude().beta.messages.create(
+        {
+          model: CLAUDE_MODEL,
+          max_tokens: opts.maxTokens ?? 8000,
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          output_config: { effort: opts.effort ?? "low" },
+          ...(opts.web ? { tools: WEB_TOOLS } : {}),
+          system: [
+            { type: "text", text: opts.system, cache_control: { type: "ephemeral" } },
+            ...(opts.context ? [{ type: "text" as const, text: opts.context }] : []),
+          ],
+          messages,
+        },
+        { timeout: opts.web ? 150_000 : 60_000 },
+      );
+      if (response.stop_reason !== "pause_turn") break;
+      messages.push({ role: "assistant", content: response.content });
+    }
+    if (!response) return null;
+    if (opts.web && opts.sources) sourcesOf(response.content, opts.sources);
     return textOf(response);
   } catch (error) {
     // Out of credits, a bad key, rate limits, outages: let the next provider answer

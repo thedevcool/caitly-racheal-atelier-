@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { umiPushKey, umiPushSubscribe, umiPushUnsubscribe } from "@/app/admin/actions/umi";
 import {
   deleteUmiChat,
   listUmiChats,
@@ -20,6 +21,12 @@ const GuideChat = dynamic(() => import("@/components/tour/GuideChat"), { ssr: fa
 export const CAITLYGEN_URL = "https://caitlygen.getojaa.com";
 
 const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+/** A push key (base64url) as bytes: every browser accepts this form */
+function bytes(b64: string) {
+  const s = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
 
 /** Her chats under Today, Yesterday, This week and Earlier, like the big chat apps */
 function groups(chats: ChatSummary[]): [string, ChatSummary[]][] {
@@ -54,6 +61,8 @@ export function UmiApp({
 }) {
   const [chats, setChats] = useState(initialChats);
   const [current, setCurrent] = useState<string | null>(chat?.id ?? null);
+  // bumped by New chat: a fresh conversation even when the page itself stays the same
+  const [round, setRound] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [tools, setTools] = useState(false);
   // Day or Night: follows her phone unless she chooses (kept on this device)
@@ -64,6 +73,43 @@ export function UmiApp({
       if (saved === "night" || saved === "day") setLook(saved);
     } catch {}
   }, []);
+  // Notifications: "Umi replied" when she isn't looking at the app
+  const [alerts, setAlerts] = useState<"unsupported" | "off" | "on" | "blocked" | "working">("off");
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+      return setAlerts("unsupported");
+    if (Notification.permission === "denied") return setAlerts("blocked");
+    navigator.serviceWorker.ready
+      .then((r) => r.pushManager.getSubscription())
+      .then((sub) => setAlerts(sub ? "on" : "off"))
+      .catch(() => {});
+  }, []);
+  const toggleAlerts = async () => {
+    if (alerts === "unsupported" || alerts === "blocked" || alerts === "working") return;
+    const was = alerts;
+    setAlerts("working");
+    try {
+      const reg = await navigator.serviceWorker.register("/umi-sw.js", { scope: "/admin/" });
+      await navigator.serviceWorker.ready;
+      const current = await reg.pushManager.getSubscription();
+      if (was === "on") {
+        if (current) {
+          await umiPushUnsubscribe(current.endpoint);
+          await current.unsubscribe();
+        }
+        return setAlerts("off");
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") return setAlerts(permission === "denied" ? "blocked" : "off");
+      const key = await umiPushKey();
+      const sub =
+        current ??
+        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }));
+      setAlerts((await umiPushSubscribe(sub.toJSON())) ? "on" : "off");
+    } catch {
+      setAlerts(was);
+    }
+  };
   const chooseLook = () => {
     const next = look === "auto" ? "night" : look === "night" ? "day" : "auto";
     setLook(next);
@@ -117,8 +163,12 @@ export function UmiApp({
       if (!el) return;
       const list = el.querySelector<HTMLElement>(".sg-list");
       const atEnd = !!list && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-      el.style.setProperty("--app-h", `${Math.round(vv.height)}px`);
-      el.style.setProperty("--app-top", `${Math.round(vv.offsetTop)}px`);
+      const h = `${Math.round(vv.height)}px`;
+      const top = `${Math.round(vv.offsetTop)}px`;
+      if (el.style.getPropertyValue("--app-h") === h && el.style.getPropertyValue("--app-top") === top)
+        return;
+      el.style.setProperty("--app-h", h);
+      el.style.setProperty("--app-top", top);
       if (list && atEnd) requestAnimationFrame(() => (list.scrollTop = list.scrollHeight));
     };
     fit();
@@ -155,7 +205,7 @@ export function UmiApp({
           </svg>
         </button>
         <div className="ua-title">
-          <Umi size={30} />
+          <Umi size={30} still />
           <div>
             <h1>Umi</h1>
             <p>{chat?.title ?? "Your personal AI"}</p>
@@ -194,6 +244,35 @@ export function UmiApp({
                 <b>CaitlyGen ↗</b>
                 <span>Your AI UGC studio</span>
               </a>
+              <button
+                type="button"
+                role="menuitem"
+                className="ua-item"
+                onClick={() => void toggleAlerts()}
+                disabled={alerts === "working"}
+              >
+                <b>
+                  Notifications:{" "}
+                  {alerts === "on"
+                    ? "On"
+                    : alerts === "working"
+                      ? "…"
+                      : alerts === "blocked"
+                        ? "Blocked"
+                        : alerts === "unsupported"
+                          ? "Not available here"
+                          : "Off"}
+                </b>
+                <span>
+                  {alerts === "on"
+                    ? "I’ll tell you when I reply while you’re away. Tap to turn off"
+                    : alerts === "blocked"
+                      ? "Allow notifications for this site in your phone’s settings"
+                      : alerts === "unsupported"
+                        ? "On iPhone, add Umi to your Home Screen first, then open it from there"
+                        : "Get told when I reply while you’re away"}
+                </span>
+              </button>
               <button type="button" role="menuitem" className="ua-item" onClick={chooseLook}>
                 <b>Appearance: {look === "auto" ? "Match my phone" : look === "night" ? "Night" : "Day"}</b>
                 <span>Tap to switch between Match my phone, Night and Day</span>
@@ -231,7 +310,7 @@ export function UmiApp({
       <div className={`ua-drawer${drawer ? " is-open" : ""}`} aria-hidden={!shown} inert={!shown}>
         <div className="ua-drawer-top">
           <p className="ua-brand">
-            <Umi size={26} />
+            <Umi size={26} still />
             <span>
               Umi <span lang="ko">우미</span>
             </span>
@@ -245,7 +324,16 @@ export function UmiApp({
             ×
           </button>
         </div>
-        <Link className="ua-new" href="/admin/chat" onClick={() => setDrawer(false)}>
+        <Link
+          className="ua-new"
+          href="/admin/chat"
+          onClick={() => {
+            setDrawer(false);
+            // a chat she just started kept the "new chat" page: start afresh by hand
+            setCurrent(null);
+            setRound((r) => r + 1);
+          }}
+        >
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
@@ -297,6 +385,7 @@ export function UmiApp({
 
       <main className="ua-main">
         <GuideChat
+          key={round}
           onClose={() => {}}
           onTour={(id) => startTour(id)}
           app={{

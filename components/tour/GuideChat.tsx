@@ -15,6 +15,7 @@ import {
   type Picture,
   type StudioLink,
 } from "@/app/admin/actions/umi";
+import type { Source } from "@/lib/umiClaude";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
@@ -51,6 +52,10 @@ type Msg = {
   studio?: StudioLink[];
   /** pictures Umi made to show her */
   pictures?: Picture[];
+  /** pages Claude searched and read for this answer */
+  sources?: Source[];
+  /** already saved to the chat's history (not saved again) */
+  persisted?: boolean;
   /** a question that failed, to try again */
   retry?: { text: string; files?: Shared[] };
   /** a reply that just arrived: its words appear one after another */
@@ -112,6 +117,7 @@ export default function GuideChat({
   const [speaking, setSpeaking] = useState<{ id: number; stop: () => void } | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
   const n = useRef(msgs.length);
+  const opened = useRef(false);
   // Files to send (uploading as soon as she picks them), her voice, and voice chat
   const [sharing, setSharing] = useState<Sharing[]>([]);
   const [picNote, setPicNote] = useState<string | null>(null);
@@ -125,18 +131,29 @@ export default function GuideChat({
   const [talking, setTalking] = useState(false);
   const canTalk = inApp && !!voice && canListen(voice.hear);
 
+  // Ready to type straight away on a computer. Never on a phone: focusing the
+  // box there pulls the keyboard up when she only wanted to look. Once only:
+  // it used to run again whenever the app around it changed (opening the menu
+  // or Tools), which brought the keyboard up uninvited.
   useEffect(() => {
-    input.current?.focus({ preventScroll: true });
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches)
+      input.current?.focus({ preventScroll: true });
+  }, []);
+  const closing = useRef(onClose);
+  closing.current = onClose;
+  useEffect(() => {
     if (inApp) return; // the app has nothing to close
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && closing.current();
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [onClose, inApp]);
+  }, [inApp]);
 
   // App: save new messages to this chat's history (her first message starts the chat)
   useEffect(() => {
     if (!app || typing) return;
-    const fresh = msgs.slice(saved.current);
+    // her questions and Umi's replies are saved as they happen (askFree, and the server)
+    const fresh = msgs.slice(saved.current).filter((m) => !m.persisted);
+    saved.current = msgs.length;
     if (!fresh.length) return;
     saved.current = msgs.length;
     saving.current = saving.current.then(async () => {
@@ -194,7 +211,11 @@ export default function GuideChat({
   useEffect(() => {
     // the welcome screen starts at the top; a conversation follows its newest message
     if (!msgs.length && !typing) return;
-    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
+    const el = list.current;
+    if (!el) return;
+    // opening a chat jumps straight to its end; new messages glide there
+    el.scrollTo({ top: el.scrollHeight, behavior: opened.current ? "smooth" : "auto" });
+    opened.current = true;
   }, [msgs, typing]);
 
   const say = (you: string, ...umi: Omit<Msg, "id" | "from">[]) => {
@@ -273,7 +294,25 @@ export default function GuideChat({
     }
     setMsgs((m) => [...m, mine]);
     setTyping(true);
-    const reply = await askUmiAction(history, { voice: o.voice, auto: o.auto }).catch((e: unknown) => {
+    // App: her question is saved first, so Umi can save its reply to the same
+    // chat on the server (and notify her) even if she leaves the app meanwhile
+    if (app) {
+      mine.persisted = true;
+      const job = saving.current.then(() =>
+        saveUmiMessages(chatId.current, [toSaved(mine)]).catch(() => null),
+      );
+      saving.current = job;
+      const id = await job;
+      if (id && id !== chatId.current) {
+        chatId.current = id;
+        app.onChat?.(id);
+      }
+    }
+    const reply = await askUmiAction(history, {
+      voice: o.voice,
+      auto: o.auto,
+      chatId: app ? chatId.current : null,
+    }).catch((e: unknown) => {
       // the app opened from the phone's copy of an older version: load the new one
       if (/Server Action/i.test(String(e))) location.reload();
       return null;
@@ -308,6 +347,8 @@ export default function GuideChat({
         problems: reply.problems,
         studio: reply.studio?.length ? reply.studio : undefined,
         pictures: reply.pictures?.length ? reply.pictures : undefined,
+        sources: reply.sources?.length ? reply.sources : undefined,
+        persisted: reply.saved === true,
       },
     ]);
     return reply.text;
@@ -328,7 +369,7 @@ export default function GuideChat({
     void l.result.then((text) => {
       setDictating(null);
       if (text) setQ(before ? `${before} ${text}` : text);
-      input.current?.focus();
+      if (onComputer()) input.current?.focus();
     });
   };
 
@@ -352,7 +393,7 @@ export default function GuideChat({
           );
         });
     }
-    input.current?.focus();
+    if (onComputer()) input.current?.focus();
   };
 
   const ask = (text: string, entry: GuideEntry | null) => {
@@ -508,7 +549,7 @@ export default function GuideChat({
               )}
               {inApp && m.from === "umi" && msgs[i - 1]?.from !== "umi" && (
                 <p className="sg-sig" aria-hidden="true">
-                  <Umi size={22} />
+                  <Umi size={22} still />
                   Umi
                 </p>
               )}
@@ -528,12 +569,38 @@ export default function GuideChat({
               {/* the rest (cards, snaps, links) appears once the words have */}
               {!m.fresh && (
                 <>
-                  {m.pictures?.map((pic) => (
-                    <a key={pic.id} className="sg-made" href={pic.src} target="_blank" rel="noopener">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={pic.src} alt={pic.alt || "A picture Umi made"} />
-                    </a>
-                  ))}
+                  {m.pictures?.map((pic) =>
+                    pic.was ? (
+                      <figure key={pic.id} className="sg-compare">
+                        <a href={pic.was} target="_blank" rel="noopener" className="is-before">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={pic.was} alt="Before" />
+                          <span>Before</span>
+                        </a>
+                        <a href={pic.src} target="_blank" rel="noopener" className="is-after">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={pic.src} alt={pic.alt || "Enhanced"} />
+                          <span>After</span>
+                        </a>
+                      </figure>
+                    ) : (
+                      <a key={pic.id} className="sg-made" href={pic.src} target="_blank" rel="noopener">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={pic.src} alt={pic.alt || "A picture Umi made"} />
+                      </a>
+                    ),
+                  )}
+                  {!!m.sources?.length && (
+                    <div className="sg-sources" aria-label="Sources">
+                      <span className="sg-sources-label">Sources</span>
+                      {m.sources.map((src, k) => (
+                        <a key={src.url} href={src.url} target="_blank" rel="noopener noreferrer">
+                          <b>{k + 1}</b>
+                          {src.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   {m.retry && (
                     <div className="sg-acts">
                       <button
@@ -1029,6 +1096,9 @@ function ChangeCard({
   );
 }
 
+/** A mouse and a keyboard: focusing the message box won't summon an on-screen keyboard */
+const onComputer = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
+
 /** The message box grows with what she writes (up to about six lines) */
 function grow(el: HTMLTextAreaElement) {
   el.style.height = "auto";
@@ -1192,20 +1262,27 @@ function Reveal({ text, onDone }: { text: string; onDone: () => void }) {
       done.current();
       return;
     }
-    const step = Math.max(2, Math.ceil(total / 90)); // ~90 ticks at most
-    let at = 0;
-    const timer = setInterval(() => {
-      at = Math.min(total, at + step);
-      setShown(at);
-      const list = me.current?.closest(".sg-list");
-      if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 160)
-        list.scrollTop = list.scrollHeight;
-      if (at >= total) {
-        clearInterval(timer);
-        done.current();
+    // A steady pace, in step with the screen's own frames: about 3 seconds at
+    // most, a few words at a time (fewer re-draws than one word per frame)
+    const perMs = Math.max(0.03, total / 3000);
+    let start = 0;
+    let raf = 0;
+    let last = 0;
+    const frame = (now: number) => {
+      start ||= now;
+      const at = Math.min(total, Math.ceil((now - start) * perMs));
+      if (at !== last && (at - last >= 3 || at === total || now - start > 60)) {
+        last = at;
+        setShown(at);
+        const list = me.current?.closest(".sg-list");
+        if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 160)
+          list.scrollTop = list.scrollHeight;
       }
-    }, 32);
-    return () => clearInterval(timer);
+      if (at >= total) return done.current();
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
   }, []);
   return (
     <div ref={me}>
@@ -1249,6 +1326,7 @@ function toSaved(m: Msg): SavedMessage {
   if (m.memoryId) data.memoryId = m.memoryId;
   if (m.studio?.length) data.studio = m.studio;
   if (m.pictures?.length) data.pictures = m.pictures;
+  if (m.sources?.length) data.sources = m.sources;
   if (m.news) data.news = m.news;
   // her files, without what Umi looked at (the thumbnail is enough later)
   if (m.files?.length) data.files = m.files.map((f) => ({ ...f, eye: undefined }));
@@ -1277,6 +1355,7 @@ function fromSaved(m: SavedMessage, id: number): Msg {
     memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
     studio: Array.isArray(d.studio) ? (d.studio as StudioLink[]) : undefined,
     pictures: Array.isArray(d.pictures) ? (d.pictures as Picture[]) : undefined,
+    sources: Array.isArray(d.sources) ? (d.sources as Source[]) : undefined,
     news:
       d.news && typeof d.news === "object" && typeof (d.news as { videoId?: unknown }).videoId === "string"
         ? (d.news as Msg["news"])
