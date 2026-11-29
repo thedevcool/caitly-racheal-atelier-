@@ -197,3 +197,28 @@ test("“Show me how”: Umi walks her through one task on the real screen", asy
   expect(await page.evaluate(() => localStorage.getItem("atelier-tour-done"))).toBe("1");
   await context.close();
 });
+
+test("“✦ Write with Umi” sits beside text boxes and opens Umi’s chat for that field", async ({ browser }) => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => localStorage.setItem("atelier-tour-done", "1"));
+  const page = await context.newPage();
+  await signIn(page);
+  await page.goto("/admin/content");
+  const write = page.getByRole("button", { name: "Write “Headline” with Umi" }).first();
+  await expect(write).toBeVisible();
+  // never offered for a client's own words
+  await page.goto("/admin/testimonials");
+  await page.getByRole("button", { name: "Add a testimonial" }).click();
+  await expect(page.getByRole("button", { name: "Write “Their words” with Umi" })).toHaveCount(0);
+
+  await page.goto("/admin/content");
+  await page
+    .getByRole("button", { name: /with Umi/ })
+    .first()
+    .click();
+  const chat = page.getByRole("dialog", { name: "Umi" });
+  await expect(chat).toBeVisible();
+  // CI has no AI keys, so Umi says so kindly instead of writing
+  await expect(chat.getByText(/AI helpers aren’t switched on yet/)).toBeVisible();
+  await context.close();
+});

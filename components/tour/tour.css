@@ -520,6 +520,60 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
+/* A change Umi prepared: before → after, then Apply / Preview / Not this */
+.sg-change {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #fffdf8;
+  border: 1px solid rgba(212, 180, 122, 0.6);
+}
+.sg-change.is-done {
+  border-color: #3d7a4f;
+}
+.sg-change-label {
+  margin: 0 0 6px !important;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #7a5a2c;
+}
+.sg-before {
+  margin: 0 0 4px !important;
+  color: #6b6257;
+  text-decoration: line-through;
+  text-decoration-color: rgba(107, 98, 87, 0.5);
+}
+.sg-after em {
+  color: #8a6a2e;
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 1.1em;
+}
+.sg-after {
+  margin: 0 !important;
+  font-weight: 500;
+}
+.sg .sg-go.is-light {
+  background: #fffdf8;
+  color: #1a1715;
+  border: 1px solid rgba(26, 23, 21, 0.2);
+}
+.sg-go:disabled {
+  opacity: 0.6;
+}
+.sg-done {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: #2f6b42;
+}
+.sg-note {
+  margin-top: 8px !important;
+  font-size: 13px;
+  color: #8a3b2e;
+}
 .sg-text {
   white-space: pre-line; /* Umi's AI answers may come as numbered lines */
 }

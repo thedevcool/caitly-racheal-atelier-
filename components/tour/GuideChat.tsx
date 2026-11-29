@@ -1,8 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { askUmiAction, forgetUmiAnswer, umiHasAi } from "@/app/admin/actions/umi";
+import {
+  applyUmiChange,
+  askUmiAction,
+  forgetUmiAnswer,
+  previewUmiChange,
+  umiHasAi,
+} from "@/app/admin/actions/umi";
+import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
 import "./tour.css";
@@ -20,6 +28,9 @@ type Msg = {
   memoryId?: string;
   /** an AI answer (gets the "Not right?" link) */
   ai?: boolean;
+  /** changes Umi prepared: each a card with Preview / Apply / Undo */
+  proposals?: Proposal[];
+  problems?: string[];
   topics?: "all" | GuideCat;
 };
 
@@ -33,10 +44,13 @@ type Msg = {
 export default function GuideChat({
   onClose,
   onTour,
+  initial,
 }: {
   onClose: () => void;
   /** start the full tour, or a guidebook entry's walkthrough */
   onTour: (guideId?: string) => void;
+  /** a request to send straight away (from a "Write with Umi" button) */
+  initial?: string;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>([
     {
@@ -47,7 +61,8 @@ export default function GuideChat({
     { id: 1, from: "umi", topics: "all" },
   ]);
   const [typing, setTyping] = useState(false);
-  const [ai, setAi] = useState(false); // is Umi's AI switched on (AI_API_KEY)?
+  const [ai, setAi] = useState<boolean | null>(null); // can Umi answer free-form (null: still checking)
+  const sentInitial = useRef(false);
   const [q, setQ] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -65,6 +80,23 @@ export default function GuideChat({
       .then(setAi)
       .catch(() => setAi(false));
   }, []);
+
+  // Opened from "Write with Umi": ask straight away, once we know whether the AI is on
+  useEffect(() => {
+    if (!initial || ai === null || sentInitial.current) return;
+    sentInitial.current = true;
+    if (ai) void askFree(initial);
+    else
+      setMsgs((m) => [
+        ...m,
+        {
+          id: n.current++,
+          from: "umi",
+          text: "I’d love to write that for you, but my AI helpers aren’t switched on yet. Ask your developer to add a free AI key, and I’ll be ready.",
+        },
+      ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial, ai]);
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
@@ -106,7 +138,16 @@ export default function GuideChat({
     const acts = reply.topic ? GUIDE.find((g) => g.id === reply.topic) : undefined;
     setMsgs((m) => [
       ...m,
-      { id: n.current++, from: "umi", text: reply.text, acts, ai: true, memoryId: reply.memoryId },
+      {
+        id: n.current++,
+        from: "umi",
+        text: reply.text,
+        acts: reply.proposals?.length ? undefined : acts,
+        ai: true,
+        memoryId: reply.memoryId,
+        proposals: reply.proposals,
+        problems: reply.problems,
+      },
     ]);
   };
 
@@ -200,6 +241,12 @@ export default function GuideChat({
           ) : (
             <div key={m.id} className={`sg-msg from-${m.from}`}>
               {m.text && <p className="sg-text">{m.text}</p>}
+              {m.proposals?.map((p, i) => (
+                <ChangeCard key={i} p={p} n={m.proposals!.length > 1 ? i + 1 : 0} />
+              ))}
+              {!!m.problems?.length && (
+                <p className="sg-note">I couldn’t prepare everything: {m.problems.join(" ")}</p>
+              )}
               {m.acts && <Acts e={m.acts} />}
               {m.ai && (
                 <button
@@ -261,7 +308,7 @@ export default function GuideChat({
           id="sg-q"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={ai ? "Ask me anything about your site…" : "Ask me how to…"}
+          placeholder={ai ? "Ask me anything, or ask me to do it…" : "Ask me how to…"}
           autoComplete="off"
         />
         <button type="submit" aria-label="Ask">
@@ -270,4 +317,98 @@ export default function GuideChat({
       </form>
     </div>
   );
+}
+
+/**
+ * One change Umi prepared: what it is, before → after, and Apply / Preview /
+ * Not this. After Apply it's live, with Undo. The field on the page she's on
+ * (if any) is updated too, so a later Save there doesn't put the old text back.
+ */
+function ChangeCard({ p, n }: { p: Proposal; n: number }) {
+  const router = useRouter();
+  const [state, setState] = useState<"ready" | "working" | "done" | "undone" | "dismissed">("ready");
+  const [undo, setUndo] = useState<UmiChange | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const sync = (value: unknown) => {
+    if (!p.input || typeof value !== "string" || location.pathname !== p.href) return;
+    document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(`[name="${p.input}"]`).forEach((el) => {
+      el.value = value;
+    });
+  };
+  const apply = async (change: UmiChange, next: "done" | "undone") => {
+    const was = state;
+    setState("working");
+    setError(null);
+    const r = await applyUmiChange(change).catch(() => null);
+    if (!r || !r.ok) {
+      setError(r && !r.ok ? r.message : "That didn’t work. Please try again.");
+      setState(was);
+      return;
+    }
+    if (next === "done") setUndo(r.undo);
+    sync("value" in change ? change.value : undefined);
+    setState(next);
+    router.refresh();
+  };
+  const preview = async () => {
+    const tab = window.open("", "_blank"); // opened straight away, so it isn't blocked as a pop-up
+    const url = await previewUmiChange(p.change).catch(() => null);
+    if (tab && url) tab.location.href = url;
+    else tab?.close();
+  };
+
+  if (state === "dismissed") return null;
+  return (
+    <div className={`sg-change is-${state}`}>
+      <p className="sg-change-label">
+        {n ? `Option ${n} · ` : ""}
+        {p.label}
+      </p>
+      {p.before !== "(none)" && state !== "undone" && <p className="sg-before">{gold(p.before)}</p>}
+      <p className="sg-after">{gold(state === "undone" ? p.before : p.after)}</p>
+      {error && <p className="sg-note">{error}</p>}
+      <div className="sg-acts">
+        {state === "ready" || state === "working" ? (
+          <>
+            <button
+              type="button"
+              className="sg-go is-how"
+              disabled={state === "working"}
+              onClick={() => apply(p.change, "done")}
+            >
+              {state === "working" ? "Applying…" : "Apply"}
+            </button>
+            {p.preview && (
+              <button type="button" className="sg-go is-light" onClick={preview}>
+                Preview
+              </button>
+            )}
+            <button type="button" className="sg-go is-light" onClick={() => setState("dismissed")}>
+              Not this
+            </button>
+          </>
+        ) : state === "done" ? (
+          <>
+            <span className="sg-done">✓ Done, it’s live</span>
+            {undo && (
+              <button type="button" className="sg-go is-light" onClick={() => apply(undo, "undone")}>
+                Undo
+              </button>
+            )}
+            <Link className="sg-go is-light" href={p.href}>
+              See it →
+            </Link>
+          </>
+        ) : (
+          <span className="sg-done">↺ Undone</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** *word* shows as gold italic, as it will on the site */
+function gold(text: string) {
+  return text.split(/\*([^*]+)\*/g).map((part, i) => (i % 2 ? <em key={i}>{part}</em> : part));
 }

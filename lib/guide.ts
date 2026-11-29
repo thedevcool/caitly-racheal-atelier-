@@ -21,6 +21,7 @@ export type GuideEntry = {
 };
 
 export const CATS = [
+  { id: "umi", label: "Umi can do it" },
   { id: "work", label: "Your work" },
   { id: "words", label: "Words" },
   { id: "rooms", label: "Rooms" },
@@ -54,6 +55,106 @@ const openPiece: TourStep = {
 const inPiece = (step: Omit<TourStep, "via">): TourStep => ({ via: ".a-row-link", ...step });
 
 export const GUIDE: GuideEntry[] = [
+  // ---------- Umi can do it ----------
+  {
+    id: "umi-do",
+    cat: "umi",
+    q: "Can Umi change things for me?",
+    keys: ["for me", "do it", "can you change", "change it for me", "do this", "umi change", "you do"],
+    steps: [
+      "Yes! Open the bulb and tell me what you’d like, like “Change my headline to Beauty that moves” or “Hide the marbled prints for now”.",
+      "I prepare it and show you the before and after.",
+      "Tap Preview to see it on your site, Apply to make it live, and Undo if you change your mind.",
+      "I never delete anything or change pictures, and nothing changes until you tap Apply.",
+    ],
+    link: { label: "Your dashboard", href: "/admin" },
+    how: [
+      {
+        id: "bulb",
+        path: "/admin",
+        target: ["[data-tour-bulb]"],
+        tap: "[data-tour-bulb]",
+        title: "Just ask me",
+        text: "Tap the bulb and tell me what to change, in your own words. I’ll prepare it, and you tap Apply.",
+      },
+    ],
+  },
+  {
+    id: "umi-write",
+    cat: "umi",
+    q: "Can Umi write for me?",
+    keys: [
+      "write for me",
+      "rewrite",
+      "wording",
+      "write with umi",
+      "tagline",
+      "caption ideas",
+      "help me write",
+      "options",
+    ],
+    steps: [
+      "Tap ✦ Write with Umi beside any text box, or ask me in the chat, like “Write three options for my Studio description”.",
+      "I write options in your brand’s voice: warm, luxurious, with a touch of Korean elegance.",
+      "Tap Preview to see one on your site, then Apply on the one you love.",
+    ],
+    link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "write",
+        path: "/admin/content",
+        target: [".a-umi-write"],
+        tap: ".a-umi-write",
+        title: "✦ Write with Umi",
+        text: "Beside every text box. Tap it and I’ll write a few options for that line, ready to apply.",
+      },
+    ],
+  },
+  {
+    id: "umi-upload",
+    cat: "umi",
+    q: "Can Umi describe my pictures?",
+    keys: ["describe", "alt text", "describe my picture", "fill in", "title for", "name my"],
+    steps: [
+      "Upload a picture (or choose a poster for a video) in Work.",
+      "I look at it, write the alt text for you, and suggest a title, category and hook.",
+      "Check them, tap Use these, then Save changes.",
+    ],
+    link: { label: "Add new work", href: "/admin/work/new" },
+    how: [
+      {
+        id: "upload",
+        path: "/admin/work/new",
+        target: [".a-media"],
+        title: "Upload, and I’ll describe it",
+        text: "Choose a picture here. I’ll write its alt text and suggest a title, category and hook for you to check.",
+      },
+      savedStep("Check what I wrote, change anything you like, then tap Add to the site."),
+    ],
+  },
+  {
+    id: "umi-brand",
+    cat: "umi",
+    q: "Can Umi help with my brand?",
+    keys: ["brand", "branding", "tone", "voice", "marketing", "ideas", "describe my service", "bio"],
+    steps: [
+      "Ask me anything about your site and brand: taglines, how to describe a service, what to put in a package, captions, your Google description.",
+      "I know your whole site, so I can suggest wording that fits, and put it in place when you tap Apply.",
+      "I won’t invent prices, clients or results: those always come from you.",
+    ],
+    link: { label: "Your dashboard", href: "/admin" },
+    how: [
+      {
+        id: "bulb",
+        path: "/admin",
+        target: ["[data-tour-bulb]"],
+        tap: "[data-tour-bulb]",
+        title: "Talk to me",
+        text: "Tap the bulb and ask, like “How should I describe my UGC packages?” or “Give me a new tagline”.",
+      },
+    ],
+  },
+
   // ---------- Your work ----------
   {
     id: "add-work",

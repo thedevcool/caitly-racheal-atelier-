@@ -176,6 +176,13 @@ export const TOUR: TourStep[] = [
     text: "Every sentence on the home page lives here, from the headline to the footer.",
   },
   {
+    id: "write-with-umi",
+    target: [".a-umi-write"],
+    optional: true,
+    title: "Stuck for words?",
+    text: "Tap ✦ Write with Umi beside a text box and I’ll write options in your brand’s voice. Tap Apply on the one you love.",
+  },
+  {
     id: "korean",
     target: [".a-kofield"],
     optional: true,
@@ -242,7 +249,7 @@ export const TOUR: TourStep[] = [
     target: ["[data-tour-bulb]"],
     tap: "[data-tour-bulb]",
     title: "That’s everything!",
-    text: "Tap this bulb now, or any time, to ask me how to do something or to replay this tour. 화이팅!",
+    text: "Tap this bulb any time. Ask me how to do something, or just tell me what to change and I’ll prepare it for you to apply. 화이팅!",
   },
 ];
 

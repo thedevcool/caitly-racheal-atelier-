@@ -6,6 +6,8 @@ Everything on your website can be changed from your **admin**, on your phone or 
 
 **Meet Umi.** The first time you sign in, a little gold guide called Umi (우미, "grace") walks you through your website and then every part of your admin. Tap **Next** to follow along, or **Skip tour** any time. Afterwards, tap the **bulb** at the top of your admin to replay the tour or to ask Umi how to do something.
 
+**Umi can do it for you.** Tap the bulb and tell Umi what you'd like, like "change my headline to…" or "write three options for my Studio description". Umi prepares it, shows you before and after, and nothing changes until you tap **Apply** (with **Undo** if you change your mind). Beside text boxes, **✦ Write with Umi** writes options in your brand's voice. When you upload a picture, Umi writes its description for you and suggests a title.
+
 ---
 
 ## 1. Signing in

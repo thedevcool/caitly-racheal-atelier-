@@ -516,6 +516,7 @@ body:has(.admin-root) .skip {
   gap: 6px;
 }
 .a-field > label,
+.a-label-row > label,
 .a-label {
   font-size: 14px;
   font-weight: 500;
@@ -1046,4 +1047,66 @@ body:has(.admin-root) .skip {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* A field's label, with "✦ Write with Umi" beside it */
+.a-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+.a-umi-write {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #7a5a2c;
+  font:
+    500 13px var(--font-inter),
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.a-umi-write:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Umi looking at an upload, and its suggestions (components/admin/MediaField.tsx) */
+.a-umi-look {
+  margin: 0;
+  color: #7a5a2c;
+  font-size: 14px;
+  animation: a-umi-pulse 1.6s ease-in-out infinite;
+}
+@keyframes a-umi-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-umi-look {
+    animation: none;
+  }
+}
+.a-umi-suggest {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #d4b47a;
+  background: rgba(212, 180, 122, 0.12);
+}
+.a-umi-suggest p,
+.a-umi-suggest ul {
+  margin: 0 0 6px;
+}
+.a-umi-suggest ul {
+  padding-left: 18px;
+}
+.a-umi-suggest-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

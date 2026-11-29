@@ -34,6 +34,7 @@ export function WorkEditor({ work, media, poster, rooms, categories, storage, de
             poster={mv(poster)}
             allowVideo
             storage={storage}
+            suggestDetails
           />
         </Fieldset>
       </div>

@@ -3,6 +3,8 @@
 import { useId, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { registerUpload } from "@/app/admin/actions/media";
+import { describeUpload } from "@/app/admin/actions/umi";
+import type { ImageDetails } from "@/lib/umiAi";
 import { checkFile, extFor, kindOf } from "@/lib/mediaRules";
 import { useFieldError } from "./AdminForm";
 
@@ -17,6 +19,8 @@ type Props = {
   allowVideo?: boolean;
   storage: "blob" | "local";
   hint?: string;
+  /** after an upload, Umi also suggests the piece's title, category and hook (the Work editor) */
+  suggestDetails?: boolean;
 };
 
 type Uploaded = { id: string; url: string; kind: "IMAGE" | "VIDEO" };
@@ -58,7 +62,16 @@ async function send(
   });
 }
 
-export function MediaField({ label, name, value, poster: initialPoster, allowVideo, storage, hint }: Props) {
+export function MediaField({
+  label,
+  name,
+  value,
+  poster: initialPoster,
+  allowVideo,
+  storage,
+  hint,
+  suggestDetails,
+}: Props) {
   const id = useId();
   const [media, setMedia] = useState(value);
   const [poster, setPoster] = useState(initialPoster ?? null);
@@ -69,6 +82,39 @@ export function MediaField({ label, name, value, poster: initialPoster, allowVid
   const posterRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const altError = useFieldError(`${name}Alt`);
+  // Umi looking at the upload: "looking", then its suggestions (or nothing if no AI can see images)
+  const [umi, setUmi] = useState<"looking" | ImageDetails | null>(null);
+
+  /** Umi describes a new picture (or a video's poster): fills empty alt text, suggests the rest */
+  async function look(imageId: string, video: boolean) {
+    const form = fileRef.current?.form;
+    const room = form?.elements.namedItem("roomId");
+    const roomName = room instanceof HTMLSelectElement ? room.selectedOptions[0]?.text : undefined;
+    setUmi("looking");
+    const d = await describeUpload(imageId, { room: roomName, video }).catch(() => null);
+    if (!d) return setUmi(null);
+    const alt = form?.elements.namedItem(`${name}Alt`);
+    if (alt instanceof HTMLInputElement && !alt.value.trim()) {
+      alt.value = d.alt;
+      alt.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    setUmi(suggestDetails && (d.title || d.category || d.hook) ? d : null);
+  }
+  function applySuggestions(d: ImageDetails) {
+    const form = fileRef.current?.form;
+    for (const [field, value] of [
+      ["title", d.title],
+      ["category", d.category],
+      ["hook", d.hook],
+    ] as const) {
+      const el = form?.elements.namedItem(field);
+      if (value && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+        el.value = value;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+    setUmi(null);
+  }
   const posterError = useFieldError(`${name}PosterId`);
 
   async function take(file: File | undefined, asPoster = false) {
@@ -79,11 +125,16 @@ export function MediaField({ label, name, value, poster: initialPoster, allowVid
     setProgress(0);
     try {
       const m = await send(file, storage, setProgress);
-      if (asPoster) setPoster({ ...m, alt: "" });
-      else {
+      if (asPoster) {
+        setPoster({ ...m, alt: "" });
+        void look(m.id, true);
+      } else {
         // A new file needs its own description; the old alt text described the old image
         setMedia({ ...m, alt: "" });
-        if (m.kind === "IMAGE") setPoster(null);
+        if (m.kind === "IMAGE") {
+          setPoster(null);
+          void look(m.id, false);
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed. Please try again.");
@@ -193,6 +244,31 @@ export function MediaField({ label, name, value, poster: initialPoster, allowVid
         </p>
       )}
 
+      {umi === "looking" && (
+        <p className="a-umi-look" role="status">
+          ✦ Umi is looking at your picture…
+        </p>
+      )}
+      {umi && umi !== "looking" && (
+        <div className="a-umi-suggest" role="status">
+          <p>
+            <b>✦ Umi suggests</b>
+          </p>
+          <ul>
+            {umi.title && <li>Title: {umi.title}</li>}
+            {umi.category && <li>Category: {umi.category}</li>}
+            {umi.hook && <li>Hook: {umi.hook}</li>}
+          </ul>
+          <div className="a-umi-suggest-acts">
+            <button type="button" className="a-btn small" onClick={() => applySuggestions(umi)}>
+              Use these
+            </button>
+            <button type="button" className="a-btn ghost small" onClick={() => setUmi(null)}>
+              No thanks
+            </button>
+          </div>
+        </div>
+      )}
       {media && (
         <div className="a-field">
           <label htmlFor={`${id}-alt`}>Describe it for people who can’t see it (alt text)</label>

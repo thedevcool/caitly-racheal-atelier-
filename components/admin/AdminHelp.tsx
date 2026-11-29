@@ -13,6 +13,8 @@ const GuideChat = dynamic(() => import("@/components/tour/GuideChat"), { ssr: fa
  */
 export function AdminHelp() {
   const [open, setOpen] = useState(false);
+  // a request from a "Write with Umi" button; the key makes each one a fresh chat
+  const [ask, setAsk] = useState<{ text: string; key: number } | null>(null);
   const [fresh, setFresh] = useState(false);
   const bulb = useRef<HTMLButtonElement>(null);
 
@@ -21,7 +23,17 @@ export function AdminHelp() {
     sync();
     if (!tourDone() && !readTour()) startTour();
     addEventListener(TOUR_EVENT, sync);
-    return () => removeEventListener(TOUR_EVENT, sync);
+    const onAsk = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail;
+      if (typeof text !== "string" || !text) return;
+      setAsk({ text, key: Date.now() });
+      setOpen(true);
+    };
+    addEventListener("umi-ask", onAsk);
+    return () => {
+      removeEventListener(TOUR_EVENT, sync);
+      removeEventListener("umi-ask", onAsk);
+    };
   }, []);
 
   return (
@@ -34,7 +46,10 @@ export function AdminHelp() {
         aria-expanded={open}
         aria-haspopup="dialog"
         data-tour-bulb
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setAsk(null);
+          setOpen((o) => !o);
+        }}
       >
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <path
@@ -47,8 +62,11 @@ export function AdminHelp() {
       </button>
       {open && (
         <GuideChat
+          key={ask?.key ?? 0}
+          initial={ask?.text}
           onClose={() => {
             setOpen(false);
+            setAsk(null);
             bulb.current?.focus();
           }}
           onTour={(guideId) => {

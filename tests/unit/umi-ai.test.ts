@@ -37,7 +37,7 @@ describe("the provider rotation", () => {
       [{ from: "you", text: "how do I set prices" }],
       [P("gemini"), P("groq"), P("openrouter")],
     );
-    expect(out).toEqual({ text: "Open Packages.", topic: "prices", by: "openrouter" });
+    expect(out).toEqual({ text: "Open Packages.", topic: "prices", changes: [], by: "openrouter" });
     expect(calls).toEqual(["gemini.test", "groq.test", "openrouter.test"]);
   });
 
@@ -72,12 +72,14 @@ describe("reading a provider's answer", () => {
     expect(parseReply('{"reply":"Go to Packages.","topic":"prices"}')).toEqual({
       text: "Go to Packages.",
       topic: "prices",
+      changes: [],
     });
     expect(parseReply('Sure!\n```json\n{"reply":"Hi **there**","topic":"warp-drive"}\n```')).toEqual({
       text: "Hi there",
       topic: null,
+      changes: [],
     });
-    expect(parseReply("Tap Save changes.")).toEqual({ text: "Tap Save changes.", topic: null });
+    expect(parseReply("Tap Save changes.")).toEqual({ text: "Tap Save changes.", topic: null, changes: [] });
     expect(parseReply("")).toBeNull();
     expect(parseReply('{"reply": ""}')).toBeNull();
   });
