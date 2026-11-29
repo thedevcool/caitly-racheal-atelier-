@@ -257,7 +257,7 @@ export async function askUmiAction(
       // else is painted by an image service, with Claude's drawing as a stand-in
       // when those are busy (or not switched on).
       const drawing = (img as { draw?: unknown }).draw === true;
-      if (!canPaint() && !canDraw()) {
+      if (drawing ? !canDraw() : !canPaint() && !canDraw()) {
         problems.push("I can’t make pictures yet: ask your developer to switch on an image service.");
         continue;
       }
@@ -268,14 +268,20 @@ export async function askUmiAction(
             ? "4:5"
             : "16:9"
       ) as Aspect;
-      const painted =
-        (drawing ? await draw(img.prompt, aspect) : null) ??
-        (canPaint() ? await paint(img.prompt, aspect) : null) ??
-        // Claude's drawing as a stand-in, only while there's time for it
-        (!drawing && Date.now() - started < 150_000 ? await draw(img.prompt, aspect) : null);
+      // A drawing is Claude's own; a picture is painted by an image service. A
+      // drawing is never passed off as a photo: if painting fails, she's told.
+      const painted = drawing
+        ? await draw(img.prompt, aspect)
+        : canPaint()
+          ? await paint(img.prompt, aspect)
+          : null;
       if (!painted) {
         problems.push(
-          "I couldn’t paint that just now (the free image service may be busy). Try again in a little while.",
+          drawing
+            ? "I couldn’t draw that just now. Ask me again in a moment."
+            : canPaint()
+              ? "The picture service is busy just now, so I couldn’t paint it. Ask me again in a minute and I’ll try once more."
+              : "I can’t paint realistic pictures yet: ask your developer to switch on an image service.",
         );
         continue;
       }

@@ -126,13 +126,22 @@ export default function GuideChat({
   const [talking, setTalking] = useState(false);
   const canTalk = inApp && !!voice && canListen(voice.hear);
 
+  // Ready to type straight away on a computer. Never on a phone: focusing the
+  // box there pulls the keyboard up when she only wanted to look. Once only:
+  // it used to run again whenever the app around it changed (opening the menu
+  // or Tools), which brought the keyboard up uninvited.
   useEffect(() => {
-    input.current?.focus({ preventScroll: true });
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches)
+      input.current?.focus({ preventScroll: true });
+  }, []);
+  const closing = useRef(onClose);
+  closing.current = onClose;
+  useEffect(() => {
     if (inApp) return; // the app has nothing to close
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && closing.current();
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [onClose, inApp]);
+  }, [inApp]);
 
   // App: save new messages to this chat's history (her first message starts the chat)
   useEffect(() => {
@@ -333,7 +342,7 @@ export default function GuideChat({
     void l.result.then((text) => {
       setDictating(null);
       if (text) setQ(before ? `${before} ${text}` : text);
-      input.current?.focus();
+      if (onComputer()) input.current?.focus();
     });
   };
 
@@ -357,7 +366,7 @@ export default function GuideChat({
           );
         });
     }
-    input.current?.focus();
+    if (onComputer()) input.current?.focus();
   };
 
   const ask = (text: string, entry: GuideEntry | null) => {
@@ -1033,6 +1042,9 @@ function ChangeCard({
     </div>
   );
 }
+
+/** A mouse and a keyboard: focusing the message box won't summon an on-screen keyboard */
+const onComputer = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
 
 /** The message box grows with what she writes (up to about six lines) */
 function grow(el: HTMLTextAreaElement) {
