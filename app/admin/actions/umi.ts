@@ -40,7 +40,11 @@ export type UmiAnswer = {
   problems?: string[];
   /** what Umi did in CaitlyGen (a draft sent, a video read), with links to open it there */
   studio?: StudioLink[];
+  /** pictures Umi made just to show her (saved in her media, so she can use one later) */
+  pictures?: Picture[];
 };
+
+export type Picture = { id: string; src: string; alt: string };
 
 export type StudioLink = {
   videoId: string;
@@ -155,6 +159,7 @@ export async function askUmiAction(
   opts: { voice?: boolean; auto?: boolean } = {},
 ): Promise<UmiAnswer | null> {
   await requireAdmin();
+  const started = Date.now();
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
   const all: ChatTurn[] = history
     .filter((t) => t && (t.from === "you" || t.from === "umi") && typeof t.text === "string")
@@ -237,11 +242,17 @@ export async function askUmiAction(
       }
     }
     // pictures Umi art-directed: paint, save, and offer each one to Apply
+    const pictures: Picture[] = [];
     for (const raw of out.images) {
       const img = raw as { use?: unknown; prompt?: unknown; alt?: unknown; aspect?: unknown };
       const use = typeof img.use === "string" ? img.use : "";
-      if (typeof img.prompt !== "string" || !/^(hero|contact|share|work:[\w-]+|new:[\w-]+)$/.test(use))
+      if (typeof img.prompt !== "string" || !/^(chat|hero|contact|share|work:[\w-]+|new:[\w-]+)$/.test(use))
         continue;
+      // keep well inside the server's time limit: a slow picture never sinks the whole answer
+      if (Date.now() - started > 170_000) {
+        problems.push("I ran out of time to make that picture. Ask me again and I’ll start with it.");
+        continue;
+      }
       // A drawing (pattern, background, ornament): Claude draws it. Anything
       // else is painted by an image service, with Claude's drawing as a stand-in
       // when those are busy (or not switched on).
@@ -260,7 +271,8 @@ export async function askUmiAction(
       const painted =
         (drawing ? await draw(img.prompt, aspect) : null) ??
         (canPaint() ? await paint(img.prompt, aspect) : null) ??
-        (!drawing ? await draw(img.prompt, aspect) : null);
+        // Claude's drawing as a stand-in, only while there's time for it
+        (!drawing && Date.now() - started < 150_000 ? await draw(img.prompt, aspect) : null);
       if (!painted) {
         problems.push(
           "I couldn’t paint that just now (the free image service may be busy). Try again in a little while.",
@@ -269,6 +281,11 @@ export async function askUmiAction(
       }
       try {
         const media = await savePainted(painted.data, typeof img.alt === "string" ? img.alt : "");
+        if (use === "chat") {
+          // just for her to see (and keep): shown in the chat, saved in her media for later
+          pictures.push({ id: media.id, src: media.url, alt: media.alt });
+          continue;
+        }
         const named = img as { title?: unknown; category?: unknown };
         proposals.push(
           (
@@ -333,9 +350,18 @@ export async function askUmiAction(
       memoryId = saved.id;
       await prune();
     }
-    if (proposals.length || problems.length || doing)
-      return { text: out.text, topic: out.topic, by: out.by, proposals, problems, memoryId, studio };
-    return { text: out.text, topic: out.topic, by: out.by, memoryId, studio };
+    if (proposals.length || problems.length || doing || pictures.length)
+      return {
+        text: out.text,
+        topic: out.topic,
+        by: out.by,
+        proposals,
+        problems,
+        memoryId,
+        studio,
+        pictures,
+      };
+    return { text: out.text, topic: out.topic, by: out.by, memoryId, studio, pictures };
   }
 
   // 3. Every AI is unavailable: Umi's own model answers from what it has learned

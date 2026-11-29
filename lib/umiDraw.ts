@@ -27,7 +27,7 @@ Draw exactly what is asked as one SVG. Rules:
 - Use the exact width, height and viewBox given. Fill the whole canvas (start with a full background).
 - Shapes, paths, gradients, patterns, filters (blur, turbulence) and opacity are all welcome: aim for refined, layered and beautiful, not clip-art.
 - No text, letters or numbers at all. No <script>, <foreignObject>, <image>, links, or anything from outside the SVG. No event attributes.
-- Keep it under 60 KB.`;
+- Keep it compact: under 20 KB (use patterns, gradients and repetition rather than thousands of shapes).`;
 
 /** Only plain drawing: anything that could run code or fetch something is refused */
 export function safeSvg(raw: string): string | null {
@@ -50,8 +50,8 @@ export async function draw(
   const [w, h] = SIZE[aspect];
   const raw = await askClaude({
     system: SYSTEM,
-    effort: "medium",
-    maxTokens: 24000,
+    effort: "low",
+    maxTokens: 12000,
     messages: [
       {
         role: "user",

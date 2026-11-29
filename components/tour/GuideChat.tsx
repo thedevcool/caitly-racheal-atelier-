@@ -12,6 +12,7 @@ import {
   umiHasAi,
   umiAbilities,
   umiStudioNews,
+  type Picture,
   type StudioLink,
 } from "@/app/admin/actions/umi";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
@@ -48,6 +49,10 @@ type Msg = {
   files?: Shared[];
   /** what Umi did in CaitlyGen, with links there */
   studio?: StudioLink[];
+  /** pictures Umi made to show her */
+  pictures?: Picture[];
+  /** a question that failed, to try again */
+  retry?: { text: string; files?: Shared[] };
   /** a reply that just arrived: its words appear one after another */
   fresh?: boolean;
   /** news from CaitlyGen about one of her videos */
@@ -243,6 +248,9 @@ export default function GuideChat({
           (m.studio?.length
             ? `\n[CaitlyGen: ${m.studio.map((l) => `${l.did} “${l.title}” (video ${l.videoId})`).join("; ")}]`
             : "") +
+          (m.pictures?.length
+            ? `\n[Pictures Umi made, saved in her media: ${m.pictures.map((p) => `media "${p.id}" (${p.alt})`).join("; ")}]`
+            : "") +
           (m.news ? `[CaitlyGen news: “${m.news.title}” (video ${m.news.videoId}) is ${m.news.kind}]` : ""),
         ...(m.files
           ? {
@@ -272,14 +280,16 @@ export default function GuideChat({
     });
     setTyping(false);
     if (!reply) {
-      // the AI couldn't answer just now: fall back to the guidebook
-      const entry = answer(text);
+      // Every AI helper failed just now (busy, or it took too long): say so
+      // honestly and offer to try again, rather than a guidebook page she didn't ask for
       setMsgs((m) => [
         ...m,
-        entry
-          ? { id: n.current++, from: "umi", entry }
-          : { id: n.current++, from: "umi", text: "I couldn’t think just now. Here’s what I can help with:" },
-        ...(entry ? [] : [{ id: n.current++, from: "umi" as const, topics: "all" as const }]),
+        {
+          id: n.current++,
+          from: "umi",
+          text: "I’m sorry, I couldn’t finish that just now. My helpers may be busy, or it took too long. Shall I try again?",
+          retry: { text, files },
+        },
       ]);
       return null;
     }
@@ -297,6 +307,7 @@ export default function GuideChat({
         proposals: reply.proposals,
         problems: reply.problems,
         studio: reply.studio?.length ? reply.studio : undefined,
+        pictures: reply.pictures?.length ? reply.pictures : undefined,
       },
     ]);
     return reply.text;
@@ -517,6 +528,31 @@ export default function GuideChat({
               {/* the rest (cards, snaps, links) appears once the words have */}
               {!m.fresh && (
                 <>
+                  {m.pictures?.map((pic) => (
+                    <a key={pic.id} className="sg-made" href={pic.src} target="_blank" rel="noopener">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={pic.src} alt={pic.alt || "A picture Umi made"} />
+                    </a>
+                  ))}
+                  {m.retry && (
+                    <div className="sg-acts">
+                      <button
+                        type="button"
+                        className="sg-go is-how"
+                        onClick={() => {
+                          const again = m.retry!;
+                          // take back the failed attempt, then ask once more
+                          setMsgs((all) => {
+                            const at = all.findIndex((x) => x.id === m.id);
+                            return all.filter((_, k) => k !== at && k !== at - 1);
+                          });
+                          void askFree(again.text, { files: again.files, auto: true });
+                        }}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  )}
                   {m.proposals?.map((p, i) => (
                     <ChangeCard
                       key={i}
@@ -1212,6 +1248,7 @@ function toSaved(m: Msg): SavedMessage {
   if (m.ai) data.ai = true;
   if (m.memoryId) data.memoryId = m.memoryId;
   if (m.studio?.length) data.studio = m.studio;
+  if (m.pictures?.length) data.pictures = m.pictures;
   if (m.news) data.news = m.news;
   // her files, without what Umi looked at (the thumbnail is enough later)
   if (m.files?.length) data.files = m.files.map((f) => ({ ...f, eye: undefined }));
@@ -1239,6 +1276,7 @@ function fromSaved(m: SavedMessage, id: number): Msg {
     ai: d.ai === true,
     memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
     studio: Array.isArray(d.studio) ? (d.studio as StudioLink[]) : undefined,
+    pictures: Array.isArray(d.pictures) ? (d.pictures as Picture[]) : undefined,
     news:
       d.news && typeof d.news === "object" && typeof (d.news as { videoId?: unknown }).videoId === "string"
         ? (d.news as Msg["news"])

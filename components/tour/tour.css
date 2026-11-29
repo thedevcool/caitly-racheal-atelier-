@@ -974,6 +974,21 @@
   }
 }
 
+/* A picture Umi made, shown in the chat */
+.sg-made {
+  display: block;
+  margin-top: 10px;
+  max-width: min(420px, 100%);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(26, 23, 21, 0.16);
+}
+.sg-made img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* Calm under reduced motion: everything simply appears, Umi rests */
 @media (prefers-reduced-motion: reduce) {
   .st *,
