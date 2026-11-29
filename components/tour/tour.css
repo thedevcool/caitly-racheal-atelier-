@@ -181,8 +181,8 @@
   background: var(--t-ink);
   color: var(--t-ivory);
   border: 1px solid rgba(212, 180, 122, 0.35);
-  border-radius: 22px;
-  padding: 18px 18px 14px;
+  border-radius: 20px;
+  padding: 12px 14px 10px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   transition:
     top 0.5s var(--t-ease),
@@ -229,17 +229,17 @@
   }
 }
 .st-card h2 {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font:
-    500 26px/1.1 var(--font-cormorant),
+    500 22px/1.1 var(--font-cormorant),
     Georgia,
     serif;
   color: var(--t-ivory);
 }
 .st-card p {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--t-muted);
 }
 .st-card .st-count {
@@ -249,7 +249,97 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 10px;
+}
+/* Taller screens get the roomier card */
+@media (min-height: 760px) {
+  .st-card {
+    padding: 18px 18px 14px;
+    border-radius: 22px;
+  }
+  .st-card h2 {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  .st-card p {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .st-actions {
+    margin-top: 14px;
+  }
+}
+
+/* Count + minimise button */
+.st-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px -8px 0 0;
+}
+.st-head .st-count {
+  margin: 0;
+}
+.st-min {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.st-min span {
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--t-ivory);
+  opacity: 0.8;
+}
+.st-min:hover span {
+  background: var(--t-gold);
+}
+/* "Tap Rooms in the menu to carry on" */
+.st-card .st-hint {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--t-gold);
+}
+
+/* Minimised: Umi waits in a small bubble in the corner */
+.st-mini {
+  position: absolute;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 180, 122, 0.6);
+  background: var(--t-ink);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  animation: st-card-in 0.5s var(--t-spring) both;
+}
+.st-mini .umi {
+  margin-top: -2px;
+}
+.st-mini-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 26px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--t-gold);
+  color: #0b0b0c;
+  font:
+    600 11px/1.4 var(--font-inter),
+    system-ui,
+    sans-serif;
 }
 .st-actions button {
   min-height: 44px;

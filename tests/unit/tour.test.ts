@@ -52,6 +52,7 @@ describe("Umi's guidebook", () => {
     ["I'm not getting the emails", "email"],
     ["show me the tour again", "tour"],
     ["Lumière Glow video", "video"],
+    ["how do I translate to korean", "korean"],
   ])("answers %j with %s", (q, id) => {
     expect(answer(q)?.id).toBe(id);
   });

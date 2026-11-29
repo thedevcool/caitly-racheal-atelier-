@@ -54,6 +54,8 @@ jobs:
       ADMIN_EMAIL: admin@example.test
       ADMIN_PASSWORD_HASH: JDJiJDEyJDczWlY4bHRIb0tjbjV3dnJ0dGN3OGVCQ1BlT1V1eXdseEc2WE1wTWdSMXRnRVIuUGtGdjIy
       E2E_ADMIN_PASSWORD: ci-test-password-123
+      # Tests never call a real translation service
+      TRANSLATE_PROVIDER: "off"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

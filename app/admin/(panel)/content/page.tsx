@@ -5,6 +5,7 @@ import { saveContent } from "@/app/admin/actions/content";
 import { AdminForm } from "@/components/admin/AdminForm";
 import { Fieldset, TextArea, TextField } from "@/components/admin/fields";
 import { MediaField } from "@/components/admin/MediaField";
+import { KoreanField } from "@/components/admin/KoreanField";
 
 export const metadata = { title: "Words" };
 
@@ -22,7 +23,11 @@ export default async function ContentEditor() {
       </p>
       <AdminForm action={saveContent} preview="content">
         <Fieldset legend="Hero">
-          <TextField label="Korean line" name="heroKorean" defaultValue={s.heroKorean} lang="ko" />
+          <KoreanField
+            label="Korean line (write it in English)"
+            name="heroKorean"
+            defaultValue={s.heroKorean}
+          />
           <TextField label="Headline" name="heroHeadline" defaultValue={s.heroHeadline} hint={ITALIC} />
           <TextArea label="Intro" name="heroIntro" defaultValue={s.heroIntro} rows={3} maxLength={400} />
           <div className="a-grid2">
@@ -50,7 +55,11 @@ export default async function ContentEditor() {
         </Fieldset>
 
         <Fieldset legend="Commission (contact)">
-          <TextField label="Korean line" name="contactKorean" defaultValue={s.contactKorean} lang="ko" />
+          <KoreanField
+            label="Korean line (write it in English)"
+            name="contactKorean"
+            defaultValue={s.contactKorean}
+          />
           <TextField label="Headline" name="contactHeadline" defaultValue={s.contactHeadline} hint={ITALIC} />
           <TextArea
             label="Intro"
@@ -72,22 +81,16 @@ export default async function ContentEditor() {
           legend="The page assembling itself"
           note="On each page's first visit, the page arrives in pieces and composes itself. These two lines narrate it at the bottom of the screen."
         >
-          <TextField
-            label="While it assembles"
-            name="assembleWorking"
-            defaultValue={s.assembleWorking}
-            maxLength={90}
-          />
-          <TextField
-            label="When it's done"
-            name="assembleDone"
-            defaultValue={s.assembleDone}
-            maxLength={90}
-          />
+          <KoreanField label="While it assembles" name="assembleWorking" defaultValue={s.assembleWorking} />
+          <KoreanField label="When it's done" name="assembleDone" defaultValue={s.assembleDone} />
         </Fieldset>
 
         <Fieldset legend="Footer">
-          <TextField label="Tagline" name="footerTagline" defaultValue={s.footerTagline} />
+          <KoreanField
+            label="Tagline (write it in English)"
+            name="footerTagline"
+            defaultValue={s.footerTagline}
+          />
           <TextArea
             label="Small print"
             name="footerNote"

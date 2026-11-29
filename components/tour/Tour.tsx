@@ -25,7 +25,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Umi's walkthrough (steps in lib/tour.ts). A soft spotlight follows the
  * element being explained, Umi hops beside it and looks at it, and a card
  * says what it is. Nothing is blocked: the page stays usable underneath, and
- * the card is the only thing that takes taps. Esc closes, ← → step through.
+ * tapping what Umi points to (a menu item, a piece, the bulb) carries the tour
+ * on by itself. Umi can be minimised to a small bubble, so a phone screen
+ * stays free. Esc closes, ← → step through.
  */
 export default function Tour({ onEnd }: { onEnd: () => void }) {
   const router = useRouter();
@@ -40,12 +42,13 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
   const target = useRef<HTMLElement | null>(null);
   const dir = useRef(1);
   const arrived = useRef(-1); // the step whose page we've reached
+  const expecting = useRef<string | null>(null); // a page she's tapping her way to
   const card = useRef<HTMLDivElement>(null);
   const step = TOUR[state.i];
   const ready = readyAt === state.i;
 
   const go = useCallback(
-    (i: number) => {
+    (i: number, via?: string) => {
       setState((s) => {
         dir.current = i >= s.i ? 1 : -1;
         if (i < 0) return s;
@@ -54,7 +57,7 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
           queueMicrotask(onEnd);
           return s;
         }
-        const next = { ...s, i };
+        const next = via ? { ...s, i, paths: { ...s.paths, [i]: via } } : { ...s, i };
         writeTour(next);
         return next;
       });
@@ -65,6 +68,12 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
     endTour();
     onEnd();
   }, [onEnd]);
+  const setMin = (min: boolean) =>
+    setState((s) => {
+      const next = { ...s, min };
+      writeTour(next);
+      return next;
+    });
 
   // Enter a step: go to its page, wait for it, find and frame the target
   useEffect(() => {
@@ -83,6 +92,8 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
       want ??= path;
       // If she wanders off to another page mid-step, let her: don't drag her back
       const wandered = want !== path && arrived.current === state.i;
+      if (want !== path && expecting.current === want) return; // her tap is taking her there
+      expecting.current = null;
       if (want !== path && !wandered) {
         writeTour({ ...state, paths: { ...state.paths, [state.i]: want } });
         router.push(want);
@@ -148,6 +159,28 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
     return () => cancelAnimationFrame(raf);
   }, [ready]);
 
+  // Tapping what Umi points to carries the tour on: a link to the next step's
+  // page (a menu item, a piece), or the step's own `tap` target (the bulb)
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t || t.closest(".st-card, .st-mini")) return;
+      const next = TOUR[state.i + 1];
+      const a = t.closest<HTMLAnchorElement>("a[href]");
+      const url = a ? new URL(a.href, location.href) : null;
+      const local =
+        url && url.origin === location.origin && a?.target !== "_blank" ? url.pathname : undefined;
+      const tapped = !!step?.tap && !!t.closest(step.tap);
+      const leads = !!local && !!next && (next.path === local || (!!next.via && a!.matches(next.via)));
+      if (!tapped && !leads) return;
+      if (!next) return close(); // the last step: let the tap do its thing (the bulb opens the guide)
+      if (local && local !== location.pathname) expecting.current = local;
+      go(state.i + 1, local);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [state.i, step, go, close]);
+
   // Keyboard: Esc closes, arrows step
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -161,11 +194,38 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
 
   // Focus the card's main button when a step is ready (keyboard and screen readers)
   useEffect(() => {
-    if (ready) card.current?.querySelector<HTMLButtonElement>("[data-next]")?.focus({ preventScroll: true });
-  }, [ready, state.i]);
+    if (ready && !state.min)
+      card.current?.querySelector<HTMLButtonElement>("[data-next]")?.focus({ preventScroll: true });
+  }, [ready, state.i, state.min]);
 
   if (!step) return null;
   const last = state.i === TOUR.length - 1;
+  const count = `${state.i + 1} of ${TOUR.length}`;
+
+  // Minimised: just Umi in a small bubble, out of the way; tap to bring the card back
+  if (state.min)
+    return (
+      <div className="st is-min" data-ready={ready || undefined}>
+        <button
+          type="button"
+          className="st-mini"
+          onClick={() => setMin(false)}
+          aria-label={`Show Umi’s tour, step ${count}: ${step.title}`}
+        >
+          <Umi key={state.i} size={40} talking={false} className="is-hop" />
+          <span className="st-mini-count" aria-hidden="true">
+            {state.i + 1}/{TOUR.length}
+          </span>
+        </button>
+      </div>
+    );
+
+  // A hint when the next step is a menu item she can simply tap
+  const next = TOUR[state.i + 1];
+  const navName =
+    ready && next?.path?.startsWith("/admin/")
+      ? document.querySelector(`.a-nav a[href="${next.path}"]`)?.firstChild?.textContent?.trim()
+      : undefined;
 
   // Where Umi sits: beside the spotlight's top-right corner, kept on screen;
   // with nothing to point at, perched on top of the card.
@@ -214,12 +274,23 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
         <div className="st-progress" aria-hidden="true">
           <i style={{ width: `${((state.i + 1) / TOUR.length) * 100}%` }} />
         </div>
-        <p className="st-count">
-          {state.i + 1} of {TOUR.length}
-        </p>
+        <div className="st-head">
+          <p className="st-count">{count}</p>
+          <button
+            type="button"
+            className="st-min"
+            onClick={() => setMin(true)}
+            aria-label="Minimise the tour"
+          >
+            <span aria-hidden="true" />
+          </button>
+        </div>
         <div key={state.i} className="st-copy" aria-live="polite">
           <h2 id="tour-title">{step.title}</h2>
           <p id="tour-text">{step.text}</p>
+          {navName && !/\bTap\b/.test(step.text) && (
+            <p className="st-hint">Tap {navName} in the menu to carry on, or Next.</p>
+          )}
         </div>
         <div className="st-actions">
           <button type="button" className="st-skip" onClick={close}>

@@ -124,6 +124,18 @@ export const GUIDE: GuideEntry[] = [
     link: { label: "Open Words", href: "/admin/content" },
   },
   {
+    id: "korean",
+    q: "How do I write the Korean lines?",
+    keys: ["korean", "hangul", "translate", "translation", "language", "korea"],
+    steps: [
+      "You don’t need to: just write the English.",
+      "I translate it into Korean for you, right beside it, and save both together.",
+      "Room and package names get their Korean name from the English name.",
+      "Prefer your own Korean? Tap “Type the Korean myself”.",
+    ],
+    link: { label: "Open Words", href: "/admin/content" },
+  },
+  {
     id: "prices",
     q: "How do I set my prices?",
     keys: ["price", "prices", "package", "packages", "cost", "rate", "pricing", "publish"],

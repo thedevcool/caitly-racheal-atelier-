@@ -520,6 +520,14 @@ TURNSTILE_SECRET_KEY=
   matching; no AI, nothing leaves the page). Classes are `st-*` (tour) and `sg-*` (guide) in
   `components/tour/tour.css`: `.tour` is already the Studio mockup's tour cards. Tests mark the tour as done in
   the fixtures; `tests/e2e/tour.spec.ts` covers it.
+- **Umi follow-ups (requested by the client).** Tapping what Umi points to moves the tour on (a link to the next
+  step's page, or a step's `tap` selector); Umi minimises to a small bubble (state kept in the tour's
+  sessionStorage); the card is compact on short phones. **Korean lines write themselves:** every Korean field in
+  the admin (`components/admin/KoreanField.tsx`) takes English and translates it (`lib/translate.ts`: Google Cloud
+  Translation when `GOOGLE_TRANSLATE_API_KEY` is set, otherwise MyMemory's free no-key API; `TRANSLATE_PROVIDER=off`
+  disables it, as in CI). "Korean · English" lines are split and joined by `lib/korean.ts`; room and package Korean
+  names follow their English name. Nothing is translated until the English changes, and she can always type the
+  Korean herself.
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form
   after its action runs and that would wipe unsaved edits on a failed save. Uploads go browser → Vercel Blob,

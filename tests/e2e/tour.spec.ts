@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN_EMAIL, ADMIN_PASSWORD, signIn, watchErrors } from "./helpers";
+import { TOUR } from "../../lib/tour";
 
 /**
  * Umi's tour and guide chat. Uses plain Playwright (not the fixtures), so the
@@ -97,5 +98,67 @@ test("the bulb opens Umi's guide: topics, questions in her own words, and the to
   await page.getByRole("button", { name: "Open your guide" }).click();
   await page.getByRole("button", { name: "Replay the tour" }).click();
   await expect(page.getByRole("dialog", { name: /I’m Umi/ })).toBeVisible();
+  await context.close();
+});
+
+test("Umi can be minimised, and tapping what Umi points to carries the tour on", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signIn(page);
+  // jump straight to the "Your menu" step
+  const menu = TOUR.findIndex((s) => s.id === "menu");
+  await page.evaluate((i) => {
+    sessionStorage.setItem("atelier-tour", JSON.stringify({ i, paths: {} }));
+    dispatchEvent(new Event("atelier-tour"));
+  }, menu);
+  await page.reload();
+  const card = page.getByRole("dialog", { name: "Your menu" });
+  await expect(card).toBeVisible();
+
+  // minimise: the card goes, Umi waits in a small bubble; tap it to come back
+  await card.getByRole("button", { name: "Minimise the tour" }).click();
+  await expect(page.locator(".st-card")).toHaveCount(0);
+  const bubble = page.getByRole("button", { name: /Show Umi’s tour/ });
+  await expect(bubble).toBeVisible();
+  await page.reload(); // stays minimised across pages
+  await expect(bubble).toBeVisible();
+  await bubble.click();
+  await expect(card).toBeVisible();
+
+  // tapping Work in the menu (as Umi says) goes there and moves on by itself
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Work" }).click();
+  await expect(page).toHaveURL(/\/admin\/work$/);
+  await expect(page.getByRole("dialog", { name: "Work" })).toBeVisible();
+  await page.locator(".st[data-ready]").waitFor();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("dialog", { name: "Order and open" })).toBeVisible();
+
+  // tapping a piece opens it, and the tour follows
+  await page.locator(".st[data-ready]").waitFor();
+  await page.locator(".a-row-link").first().click();
+  await expect(page).toHaveURL(/\/admin\/work\/[^/]+$/);
+  await expect(page.getByRole("dialog", { name: "The picture or video" })).toBeVisible();
+  await context.close();
+});
+
+test("Korean lines: she writes English, and can always type the Korean herself", async ({ browser }) => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => localStorage.setItem("atelier-tour-done", "1"));
+  const page = await context.newPage();
+  await signIn(page);
+  await page.goto("/admin/content");
+  const field = page.locator(".a-ko").filter({ has: page.locator('input[name="contactKorean"]') });
+  const english = field.getByRole("textbox", { name: /write it in English/ });
+  const hidden = field.locator('input[name="contactKorean"]');
+  const before = await hidden.inputValue();
+  expect(before).toMatch(/ · /); // "Korean · English"
+  await expect(english).toHaveValue(before.split(" · ")[1]);
+
+  // translation is switched off in CI, so it says so and offers the manual way
+  await english.fill("let’s make something lovely");
+  await expect(field.getByText(/Couldn’t translate just now/)).toBeVisible({ timeout: 10000 });
+  await field.getByRole("button", { name: "Type the Korean myself" }).click();
+  await field.getByRole("textbox", { name: "Korean", exact: true }).fill("함께 만들어요");
+  await expect(hidden).toHaveValue("함께 만들어요 · let’s make something lovely");
   await context.close();
 });

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { saveRoom } from "@/app/admin/actions/rooms";
 import { AdminForm } from "@/components/admin/AdminForm";
+import { KoreanField } from "@/components/admin/KoreanField";
 import { Fieldset, Select, TextArea, TextField, Toggle } from "@/components/admin/fields";
 
 export const metadata = { title: "Edit room" };
@@ -27,7 +28,7 @@ export default async function RoomEditor({ params }: { params: Promise<{ id: str
         <Fieldset legend="Names">
           <div className="a-grid2">
             <TextField label="Room name" name="name" defaultValue={r.name} />
-            <TextField label="Korean name" name="korean" defaultValue={r.korean} lang="ko" />
+            <KoreanField label="Korean name" name="korean" defaultValue={r.korean} from="name" />
             <TextField
               label="Menu label"
               name="navLabel"

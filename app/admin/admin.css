@@ -1006,3 +1006,44 @@ body:has(.admin-root) .skip {
 .a-editing {
   scroll-margin-top: 140px;
 }
+
+/* Korean lines that write themselves (components/admin/KoreanField.tsx) */
+.a-ko-out {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 18px;
+  transition: opacity 0.3s;
+}
+.a-ko-out[data-status="working"] {
+  opacity: 0.55;
+}
+.a-ko-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #d4b47a;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--accent, #7a5a2c);
+}
+.a-ko-manual {
+  margin-top: 8px;
+}
+.a-ko-switch {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
