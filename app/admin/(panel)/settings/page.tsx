@@ -101,7 +101,7 @@ export default async function Settings() {
             name="defaultTheme"
             defaultValue={s.defaultTheme}
             options={[
-              { value: "dark", label: "Dark (the original design)" },
+              { value: "dark", label: "Dark (the original design, default)" },
               { value: "light", label: "Light (ivory)" },
               { value: "system", label: "Follow the visitor’s device" },
             ]}
