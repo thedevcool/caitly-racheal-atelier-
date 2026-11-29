@@ -10,9 +10,9 @@ import { GUIDE } from "./guide";
 
 export type Memory = { id: string; question: string; answer: string; topic: string | null };
 
-/** Above this, Umi answers on its own; below it, it asks the providers. */
+/** A close match: the same question, asked another way. */
 export const CONFIDENT = 0.72;
-/** When every provider fails, Umi still offers its best guess above this. */
+/** When every AI is unavailable, Umi's own model answers from a learned answer above this. */
 export const GUESS = 0.45;
 
 const STOP = new Set(
@@ -73,7 +73,7 @@ export function tokens(text: string): string[] {
 }
 
 /** Similarity (0–1) of a question to each remembered question; best first. */
-export function rank(question: string, memories: Memory[]): { memory: Memory; score: number }[] {
+export function rank<T extends Memory>(question: string, memories: T[]): { memory: T; score: number }[] {
   const q = tokens(question);
   if (q.length < 2 || memories.length === 0) return [];
   const docs = memories.map((m) => tokens(m.question));

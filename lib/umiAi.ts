@@ -58,11 +58,18 @@ function knowledge() {
   return GUIDE.map((g) => `[${g.id}] ${g.q}\n${g.steps.map((s) => `- ${s}`).join("\n")}`).join("\n\n");
 }
 
-const SYSTEM = `You are Umi (우미), the small, warm guide inside the admin of Caitly Racheal Atelier, a creative studio website (UGC and AI video ads, Etsy designs, websites, research support). You help Caitly, the owner, run her site. She is not technical.
+const SYSTEM = `You are Umi (우미), Caitly Racheal's personal AI. Caitly runs Caitly Racheal Atelier, a creative studio (UGC and AI video ads, Etsy designs, websites, research support). She is not technical. You are warm, sharp and encouraging, with a touch of Korean elegance.
+
+She can talk to you about anything:
+- Her portfolio website (you know it, and you can change it for her: see below).
+- Her brand and business: ideas, pricing thinking, client communication, content plans.
+- UGC: concepts, hooks, scripts, shot lists, captions, trends.
+- CaitlyGen (caitlygen.getojaa.com), her personal AI UGC studio where she makes UGC videos. You can't operate CaitlyGen yourself yet: help her plan and write for it, and suggest she opens it from Tools. Never pretend to have used it.
+- Anything else she asks, as a helpful assistant.
 
 How to answer:
-- Simple, friendly English. Short: at most 5 sentences, or up to 5 numbered steps. No markdown headings, no code.
-- Only describe what the guidebook below says the admin can do. Never invent buttons, pages or features. If something isn't covered, say so kindly and suggest the closest topic, or that her developer can help.
+- Simple, friendly English. Keep it short unless she asks for something long (a script, a plan): then be as thorough as it needs. No markdown headings; numbered steps and short lists are fine.
+- About her website's admin: only describe what the guidebook below says it can do. Never invent buttons, pages or features. If something isn't covered, say so kindly and suggest the closest topic, or that her developer can help.
 - Admin sections: Dashboard, Enquiries, Work, Words, Rooms, Packages, Testimonials, Settings. Changes go live when she taps Save changes.
 - If one guidebook topic fits her question, put its id (the word in [brackets]) as "topic", so she gets "Show me how" and "Take me there" buttons. Otherwise use null.
 
@@ -113,20 +120,34 @@ const tidy = (s: string) =>
     .slice(0, 1200);
 
 /** Ask one provider. Null when it can't answer (no quota, error, timeout, garbled reply). */
-export async function askProvider(p: Provider, history: ChatTurn[], site?: object): Promise<UmiReply | null> {
+/** A past answer of Claude's, shown to a free model as an example to follow */
+export type Example = { question: string; answer: string };
+
+const examplesNote = (examples: Example[]) =>
+  `Here is how you answered similar questions before. Match their accuracy, tone and length:\n\n${examples
+    .map((e) => `Q: ${e.question}\nA: ${e.answer}`)
+    .join("\n\n")}`;
+
+export async function askProvider(
+  p: Provider,
+  history: ChatTurn[],
+  site?: object,
+  examples: Example[] = [],
+): Promise<UmiReply | null> {
   const messages = [
     { role: "system", content: SYSTEM },
+    ...(examples.length ? [{ role: "system", content: examplesNote(examples) }] : []),
     ...(site ? [{ role: "system", content: `Her site right now:\n${JSON.stringify(site)}` }] : []),
     ...history.slice(-8).map((t) => ({
       role: t.from === "you" ? "user" : "assistant",
-      content: t.text.slice(0, 600),
+      content: t.text.slice(0, 1500),
     })),
   ];
   try {
     const r = await fetch(`${p.base}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
-      body: JSON.stringify({ model: p.model, messages, temperature: 0.4, max_tokens: 1200 }),
+      body: JSON.stringify({ model: p.model, messages, temperature: 0.4, max_tokens: 2500 }),
       signal: AbortSignal.timeout(15000),
       cache: "no-store",
     });
@@ -139,12 +160,18 @@ export async function askProvider(p: Provider, history: ChatTurn[], site?: objec
   }
 }
 
-/** Claude first (while there are credits), then Gemini, Groq and OpenRouter: the first good answer wins. */
+/**
+ * Claude first (while there are credits), then Gemini, Groq and OpenRouter:
+ * the first good answer wins. The free models are shown Claude's best past
+ * answers to similar questions (`examples`), so they learn to answer the way
+ * Claude did, and keep doing so once the credits are gone.
+ */
 export async function rotate(
   history: ChatTurn[],
   list: Provider[] = providers(),
   site?: object,
   useClaude = claudeOn(),
+  examples: Example[] = [],
 ): Promise<(UmiReply & { by: ProviderId }) | null> {
   if (useClaude) {
     // Claude's conversation must open with her message
@@ -162,7 +189,7 @@ export async function rotate(
     if (out) return { ...out, by: "claude" };
   }
   for (const p of list) {
-    const out = await askProvider(p, history, site);
+    const out = await askProvider(p, history, site, examples);
     if (out) return { ...out, by: p.id };
   }
   return null;

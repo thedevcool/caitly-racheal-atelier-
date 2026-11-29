@@ -566,6 +566,14 @@ TURNSTILE_SECRET_KEY=
   change (hero / contact / share / a piece) with the old picture beside it and Undo. **Enquiries:** "Reply with Umi"
   (`components/admin/UmiReply.tsx`, `draftEnquiryReply`) is Claude-only, because Anthropic doesn't train on API data
   by default; it drafts, she edits and sends from her own email. Admin pages allow 300s (`maxDuration`).
+- **The Umi app (requested by the client).** `/chat` → `/admin/chat`: a full-screen, signed-in chat with Umi
+  (the same `GuideChat`, `app` mode), installable as **Umi** (`public/umi.webmanifest`, icons in `public/umi/`,
+  `components/umi/InstallUmi.tsx`: Chrome's install prompt on Android, Share → Add to Home Screen steps on iOS).
+  Chat history in `UmiChat` / `UmiMessage` (`app/admin/actions/umiChats.ts`). Tools: My Portfolio (the admin, same
+  app window; a "Umi" button in the admin header leads back when running as the app) and CaitlyGen
+  (`https://caitlygen.getojaa.com`). Sign-in returns to the app via a checked `next` (`safeNext`). Umi's order is
+  Claude → free models → Umi's own memory; Claude's answers are saved and shown to the free models as examples.
+  CaitlyGen / MCP handoff: `docs/UMI_CAITLYGEN.md`.
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form
   after its action runs and that would wipe unsaved edits on a failed save. Uploads go browser → Vercel Blob,

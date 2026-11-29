@@ -1,11 +1,13 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { LoginForm } from "./LoginForm";
+import { safeNext } from "./actions";
 
 export const metadata = { title: "Sign in" };
 
-export default async function LoginPage() {
-  if ((await auth())?.user) redirect("/admin");
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const next = await safeNext((await searchParams).next);
+  if ((await auth())?.user) redirect(next);
   const configured = !!(
     process.env.ADMIN_EMAIL &&
     process.env.ADMIN_PASSWORD_HASH &&
@@ -22,7 +24,7 @@ export default async function LoginPage() {
         </p>
         <h1>Welcome back.</h1>
         {configured ? (
-          <LoginForm />
+          <LoginForm next={next} />
         ) : (
           <p className="a-note">
             The admin login isn’t set up yet. Add <code>ADMIN_EMAIL</code>, <code>ADMIN_PASSWORD_HASH</code>{" "}

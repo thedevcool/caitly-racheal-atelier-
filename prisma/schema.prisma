@@ -177,6 +177,33 @@ model UmiMemory {
   topic     String? // a guidebook entry id, for Show me how / Take me there
   source    String // gemini | groq | openrouter
   hits      Int      @default(0) // times Umi answered from this memory
+  /// a "do/write" request: depends on the site at the time, so it's only ever an example for the free models
+  doing     Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// added: Umi app chat history (/chat). One row per conversation.
+model UmiChat {
+  id        String       @id @default(cuid())
+  title     String
+  messages  UmiMessage[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([updatedAt])
+}
+
+/// One message in a Umi app chat. `data` keeps what a message showed (a guidebook
+/// answer's id, changes Umi prepared) so an old chat reads the same when reopened.
+model UmiMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  chat      UmiChat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  from      String // you | umi
+  text      String
+  data      Json?
+  createdAt DateTime @default(now())
+
+  @@index([chatId, createdAt])
 }

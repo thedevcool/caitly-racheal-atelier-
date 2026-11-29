@@ -745,6 +745,38 @@
   }
 }
 
+/* The Umi app (/admin/chat): the chat fills the screen, no floating card */
+.sg.is-app {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: 1;
+  width: 100%;
+  max-width: 820px;
+  max-height: none;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  animation: none;
+}
+.sg.is-app .sg-list {
+  padding-top: 16px;
+}
+.sg.is-app .sg-ask {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  background: #f6f1e8;
+}
+@media (min-width: 601px) {
+  .sg.is-app {
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 /* Calm under reduced motion: everything simply appears, Umi rests */
 @media (prefers-reduced-motion: reduce) {
   .st *,

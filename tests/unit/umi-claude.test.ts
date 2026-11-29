@@ -123,3 +123,33 @@ describe("painting pictures", () => {
     expect(await paint("   ")).toBeNull();
   });
 });
+
+describe("Claude teaches the free models", () => {
+  it("shows a free model Claude's past answers to similar questions, as examples to follow", async () => {
+    claude.reply = null; // Claude's credits are used up
+    const f = vi.fn(async () => ok('{"reply":"From Gemini, Claude-style.","topic":null}'));
+    vi.stubGlobal("fetch", f);
+    const examples = [{ question: "How do I set my prices?", answer: "Go to Packages and tap Edit." }];
+    const out = await rotate(
+      [{ from: "you", text: "how do I price things" }],
+      [gemini],
+      undefined,
+      true,
+      examples,
+    );
+    expect(out?.by).toBe("gemini");
+    const body = JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    const notes = body.messages
+      .filter((m: { role: string }) => m.role === "system")
+      .map((m: { content: string }) => m.content);
+    expect(notes.join("\n")).toContain("Q: How do I set my prices?\nA: Go to Packages and tap Edit.");
+  });
+
+  it("knows Umi is her personal AI, for anything, including CaitlyGen", async () => {
+    claude.reply = '{"reply":"Sure.","topic":null}';
+    await rotate([{ from: "you", text: "help me plan a CaitlyGen video" }], [], undefined, true);
+    const system = (claude.calls[0] as { system: string }).system;
+    expect(system).toContain("personal AI");
+    expect(system).toContain("caitlygen.getojaa.com");
+  });
+});

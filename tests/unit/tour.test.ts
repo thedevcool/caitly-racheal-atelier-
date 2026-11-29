@@ -10,7 +10,9 @@ const pageFor = (p: string) =>
   p === "/"
     ? "app/page.tsx"
     : p.startsWith("/admin")
-      ? `app/admin/(panel)${p.slice("/admin".length)}/page.tsx`
+      ? existsSync(path.join(root, `app${p}/page.tsx`)) // pages outside the panel, like the Umi app
+        ? `app${p}/page.tsx`
+        : `app/admin/(panel)${p.slice("/admin".length)}/page.tsx`
       : p.startsWith("/work/")
         ? "app/work/[room]/page.tsx"
         : `app${p}/page.tsx`;

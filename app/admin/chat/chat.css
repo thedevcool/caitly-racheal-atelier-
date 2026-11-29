@@ -1,0 +1,279 @@
+/* ==========================================================================
+   The Umi app (/admin/chat): a full-screen chat with her history and Tools.
+   MOBILE FIRST: base styles are the phone layout; min-width queries enhance.
+   ========================================================================== */
+.ua {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #f6f1e8;
+  color: #1a1715;
+  overflow: hidden;
+}
+.ua-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  border-bottom: 1px solid rgba(26, 23, 21, 0.08);
+  background: #fffdf8;
+  position: relative;
+  z-index: 3;
+}
+.ua-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #1a1715;
+  font-size: 24px;
+  cursor: pointer;
+}
+.ua-burger,
+.ua-burger::before,
+.ua-burger::after {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.ua-burger {
+  position: relative;
+}
+.ua-burger::before,
+.ua-burger::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+.ua-burger::before {
+  top: -6px;
+}
+.ua-burger::after {
+  top: 6px;
+}
+.ua-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.ua-title h1 {
+  margin: 0;
+  font:
+    500 22px/1 var(--font-cormorant),
+    Georgia,
+    serif;
+}
+.ua-title p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #6b6257;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ua-tools {
+  position: relative;
+  flex: none;
+}
+.ua-tools-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #d4b47a;
+  background: rgba(212, 180, 122, 0.14);
+  color: #1a1715;
+  font:
+    600 14px var(--font-inter),
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.ua-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(280px, calc(100vw - 24px));
+  padding: 6px;
+  border-radius: 16px;
+  background: #fffdf8;
+  border: 1px solid rgba(26, 23, 21, 0.1);
+  box-shadow: 0 18px 50px rgba(26, 23, 21, 0.18);
+  display: grid;
+}
+.ua-item {
+  display: grid;
+  gap: 2px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: #1a1715;
+  text-align: left;
+  text-decoration: none;
+  font:
+    400 14px var(--font-inter),
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.ua-item:hover,
+.ua-item:focus-visible {
+  background: #f3ecdf;
+}
+.ua-item span {
+  font-size: 12px;
+  color: #6b6257;
+}
+
+/* Chat history drawer */
+.ua-drawer {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(320px, 86vw);
+  padding: calc(10px + env(safe-area-inset-top)) 12px 16px;
+  background: #fffdf8;
+  box-shadow: 0 0 60px rgba(26, 23, 21, 0.2);
+  transform: translateX(-105%);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.ua-drawer.is-open {
+  transform: none;
+}
+.ua-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: rgba(26, 23, 21, 0.3);
+}
+.ua-drawer-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ua-new {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: 999px;
+  background: #1a1715;
+  color: #f6f1e8;
+  font:
+    600 14px var(--font-inter),
+    system-ui,
+    sans-serif;
+  text-decoration: none;
+}
+.ua-chats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.ua-chats li {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+}
+.ua-chats li.is-current {
+  background: #f3ecdf;
+}
+.ua-chats a {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: grid;
+  align-content: center;
+  padding: 6px 10px;
+  color: #1a1715;
+  text-decoration: none;
+  font-size: 14px;
+}
+.ua-chats a span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ua-chats time {
+  font-size: 12px;
+  color: #6b6257;
+}
+.ua-del {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: #6b6257;
+  font-size: 20px;
+  cursor: pointer;
+}
+.ua-empty {
+  padding: 0 4px;
+}
+.ua-install {
+  display: grid;
+  gap: 8px;
+}
+.ua-install-btn {
+  width: 100%;
+  border-color: #d4b47a;
+}
+.ua-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
+/* The chat fills the rest of the screen */
+.ua-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+}
+@media (min-width: 801px) {
+  .ua-drawer {
+    transform: none;
+    position: relative;
+    box-shadow: none;
+    border-right: 1px solid rgba(26, 23, 21, 0.08);
+  }
+  .ua {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .ua-top {
+    grid-column: 1 / -1;
+  }
+  .ua-scrim,
+  .ua-top > .ua-icon {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ua-drawer {
+    transition: none;
+  }
+}

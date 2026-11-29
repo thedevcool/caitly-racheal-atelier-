@@ -3,7 +3,7 @@
 import { startTransition, useActionState, type FormEvent } from "react";
 import { login } from "./actions";
 
-export function LoginForm() {
+export function LoginForm({ next }: { next?: string }) {
   const [error, action, pending] = useActionState(login, null);
   // Submitted by hand so a wrong password doesn't clear the email field
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -13,6 +13,7 @@ export function LoginForm() {
   };
   return (
     <form onSubmit={onSubmit} className="a-login-form">
+      {next && <input type="hidden" name="next" value={next} />}
       <div className="a-field">
         <label htmlFor="email">Email</label>
         <input id="email" name="email" type="email" autoComplete="username" required autoFocus />

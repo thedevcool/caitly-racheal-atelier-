@@ -16,7 +16,7 @@ import {
   type ImageDetails,
   type ProviderId,
 } from "@/lib/umiAi";
-import { closestTopic, CONFIDENT, GUESS, learnable, rank } from "@/lib/umiBrain";
+import { closestTopic, GUESS, learnable, rank } from "@/lib/umiBrain";
 
 export type UmiAnswer = {
   text: string;
@@ -49,26 +49,28 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
   const turns = history
     .filter((t) => t && (t.from === "you" || t.from === "umi") && typeof t.text === "string")
-    .map((t) => ({ from: t.from, text: t.text.slice(0, 600) }));
+    .map((t) => ({ from: t.from, text: t.text.slice(0, 1500) }));
   const last = turns.at(-1);
   if (!last || last.from !== "you") return null;
   const earlier = turns.slice(0, -1).filter((t) => t.from === "you").length;
-  // "Do this for me" and "write me…" depend on the site as it is now: no memory, no learning
+  // "Do this for me" and "write me…" depend on the site as it is now: Umi's own
+  // model never replays those, they're only examples for the free models
   const doing = ACTION_WORDS.test(last.text);
 
-  // 1. Umi AI: a close match in what it has learned (standalone questions only)
+  // What Umi has learned, most similar first: Claude's answers become examples
+  // for the free models, and the best plain answer is Umi's own fallback
   const memories = await db.umiMemory.findMany({
-    select: { id: true, question: true, answer: true, topic: true },
+    select: { id: true, question: true, answer: true, topic: true, source: true, doing: true },
   });
-  const best = earlier === 0 && !doing ? rank(last.text, memories)[0] : undefined;
-  if (best && best.score >= CONFIDENT) {
-    await db.umiMemory.update({ where: { id: best.memory.id }, data: { hits: { increment: 1 } } });
-    const topic = best.memory.topic ?? closestTopic(last.text, best.memory.answer);
-    return { text: best.memory.answer, topic, by: "umi", memoryId: best.memory.id };
-  }
+  const ranked = rank(last.text, memories);
+  const examples = ranked
+    .filter((r) => r.memory.source === "claude" && r.score >= 0.2)
+    .slice(0, 4)
+    .map((r) => ({ question: r.memory.question, answer: r.memory.answer }));
+  const best = earlier === 0 && !doing ? ranked.find((r) => !r.memory.doing) : undefined;
 
-  // 2. The providers, in turn; Umi learns the answer
-  const rotated = await rotate(turns, undefined, doing ? await siteState() : undefined);
+  // 1. Claude (while there are credits) → 2. the free models, taught by Claude's examples
+  const rotated = await rotate(turns, undefined, doing ? await siteState() : undefined, undefined, examples);
   // Every answer gets Show me how / Take me there: if the provider named no topic, Umi picks the closest
   const out = rotated && { ...rotated, topic: rotated.topic ?? closestTopic(last.text, rotated.text) };
   if (out) {
@@ -112,21 +114,29 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
         problems.push(e instanceof Error ? e.message : "I couldn’t save that picture.");
       }
     }
-    if (proposals.length || problems.length || doing)
-      return { text: out.text, topic: out.topic, by: out.by, proposals, problems };
+    // Umi learns every clear answer, above all Claude's: they teach the free models later
     let memoryId: string | undefined;
-    if (learnable(last.text, earlier)) {
+    if (learnable(last.text, earlier) && (out.by === "claude" || !doing)) {
       const saved = await db.umiMemory.create({
-        data: { question: last.text, answer: out.text, topic: out.topic, source: out.by },
+        data: {
+          question: last.text,
+          answer: out.text,
+          topic: out.topic,
+          source: out.by,
+          doing: doing || proposals.length > 0,
+        },
       });
       memoryId = saved.id;
       await prune();
     }
+    if (proposals.length || problems.length || doing)
+      return { text: out.text, topic: out.topic, by: out.by, proposals, problems, memoryId };
     return { text: out.text, topic: out.topic, by: out.by, memoryId };
   }
 
-  // 3. Every provider is unavailable: Umi's best guess, if it has one
+  // 3. Every AI is unavailable: Umi's own model answers from what it has learned
   if (best && best.score >= GUESS) {
+    await db.umiMemory.update({ where: { id: best.memory.id }, data: { hits: { increment: 1 } } });
     const topic = best.memory.topic ?? closestTopic(last.text, best.memory.answer);
     return { text: best.memory.answer, topic, by: "umi", memoryId: best.memory.id };
   }

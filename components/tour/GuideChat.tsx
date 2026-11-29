@@ -11,6 +11,7 @@ import {
   umiHasAi,
 } from "@/app/admin/actions/umi";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
+import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
 import "./tour.css";
@@ -45,35 +46,66 @@ export default function GuideChat({
   onClose,
   onTour,
   initial,
+  app,
 }: {
   onClose: () => void;
   /** start the full tour, or a guidebook entry's walkthrough */
   onTour: (guideId?: string) => void;
   /** a request to send straight away (from a "Write with Umi" button) */
   initial?: string;
+  /** the Umi app (/chat): full screen, every message saved to this chat's history */
+  app?: { chatId: string | null; history?: SavedMessage[]; onChat?: (id: string) => void };
 }) {
-  const [msgs, setMsgs] = useState<Msg[]>([
-    {
-      id: 0,
-      from: "umi",
-      text: "Hi Caitly! What would you like to do? Pick a topic, or ask me in your own words.",
-    },
-    { id: 1, from: "umi", topics: "all" },
-  ]);
+  const [msgs, setMsgs] = useState<Msg[]>(() =>
+    app?.history?.length
+      ? app.history.map((m, i) => fromSaved(m, i))
+      : [
+          {
+            id: 0,
+            from: "umi",
+            text: app
+              ? "Hi Caitly! I’m Umi, your personal AI. Ask me anything: your portfolio, ideas for CaitlyGen, scripts, captions, your brand. Or tell me what to change on your site and I’ll prepare it."
+              : "Hi Caitly! What would you like to do? Pick a topic, or ask me in your own words.",
+          },
+          { id: 1, from: "umi", topics: "all" },
+        ],
+  );
+  // Saving to the chat history (app only): what's saved so far, one save at a time
+  const saved = useRef(msgs.length);
+  const chatId = useRef(app?.chatId ?? null);
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const inApp = !!app;
   const [typing, setTyping] = useState(false);
   const [ai, setAi] = useState<boolean | null>(null); // can Umi answer free-form (null: still checking)
   const sentInitial = useRef(false);
   const [q, setQ] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const n = useRef(2);
+  const n = useRef(msgs.length);
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
+    if (inApp) return; // the app has nothing to close
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [onClose]);
+  }, [onClose, inApp]);
+
+  // App: save new messages to this chat's history (her first message starts the chat)
+  useEffect(() => {
+    if (!app || typing) return;
+    const fresh = msgs.slice(saved.current);
+    if (!fresh.length) return;
+    saved.current = msgs.length;
+    saving.current = saving.current.then(async () => {
+      const id = await saveUmiMessages(chatId.current, fresh.map(toSaved)).catch(() => null);
+      if (id && id !== chatId.current) {
+        chatId.current = id;
+        app.onChat?.(id);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msgs, typing]);
 
   useEffect(() => {
     umiHasAi()
@@ -199,20 +231,33 @@ export default function GuideChat({
   }
 
   return (
-    <div className="sg" role="dialog" aria-modal="false" aria-labelledby="guide-title">
-      <header className="sg-top">
-        <Umi size={38} talking={typing} />
-        <div>
-          <h2 id="guide-title">Umi</h2>
-          <p>Your atelier guide</p>
-        </div>
-        <button type="button" className="sg-close" aria-label="Close the guide" onClick={onClose}>
-          ×
-        </button>
-      </header>
-      <button type="button" className="sg-tour" onClick={() => onTour()}>
-        <span aria-hidden="true">▶</span> Replay the tour
-      </button>
+    <div
+      className={app ? "sg is-app" : "sg"}
+      role={app ? "region" : "dialog"}
+      aria-modal={app ? undefined : "false"}
+      aria-labelledby="guide-title"
+    >
+      {app ? (
+        <h2 id="guide-title" className="sr-only">
+          Chat with Umi
+        </h2>
+      ) : (
+        <>
+          <header className="sg-top">
+            <Umi size={38} talking={typing} />
+            <div>
+              <h2 id="guide-title">Umi</h2>
+              <p>Your atelier guide</p>
+            </div>
+            <button type="button" className="sg-close" aria-label="Close the guide" onClick={onClose}>
+              ×
+            </button>
+          </header>
+          <button type="button" className="sg-tour" onClick={() => onTour()}>
+            <span aria-hidden="true">▶</span> Replay the tour
+          </button>
+        </>
+      )}
       <div className="sg-list" ref={list} aria-live="polite">
         {msgs.map((m) =>
           m.topics === "all" ? (
@@ -427,4 +472,40 @@ function ChangeCard({ p, n }: { p: Proposal; n: number }) {
 /** *word* shows as gold italic, as it will on the site */
 function gold(text: string) {
   return text.split(/\*([^*]+)\*/g).map((part, i) => (i % 2 ? <em key={i}>{part}</em> : part));
+}
+
+/** A chat message, for the history (what it said and what it showed) */
+function toSaved(m: Msg): SavedMessage {
+  const data: Record<string, unknown> = {};
+  if (m.entry) data.entry = m.entry.id;
+  if (m.acts) data.acts = m.acts.id;
+  if (m.topics) data.topics = m.topics;
+  if (m.proposals?.length) data.proposals = m.proposals;
+  if (m.problems?.length) data.problems = m.problems;
+  if (m.ai) data.ai = true;
+  if (m.memoryId) data.memoryId = m.memoryId;
+  return {
+    from: m.from,
+    text: m.text ?? "",
+    data: Object.keys(data).length ? (JSON.parse(JSON.stringify(data)) as SavedMessage["data"]) : null,
+  };
+}
+
+/** …and back, when an old chat is reopened */
+function fromSaved(m: SavedMessage, id: number): Msg {
+  const d = (m.data && typeof m.data === "object" ? m.data : {}) as Record<string, unknown>;
+  const find = (x: unknown) => (typeof x === "string" ? GUIDE.find((g) => g.id === x) : undefined);
+  return {
+    id,
+    from: m.from,
+    text: m.text || undefined,
+    entry: find(d.entry),
+    acts: find(d.acts),
+    topics:
+      d.topics === "all" || CATS.some((c) => c.id === d.topics) ? (d.topics as Msg["topics"]) : undefined,
+    proposals: Array.isArray(d.proposals) ? (d.proposals as Proposal[]) : undefined,
+    problems: Array.isArray(d.problems) ? (d.problems as string[]) : undefined,
+    ai: d.ai === true,
+    memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
+  };
 }
