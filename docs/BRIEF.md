@@ -533,12 +533,16 @@ TURNSTILE_SECRET_KEY=
   the same `Tour` component with `TourState.t` set to the entry's id; it never touches the full tour's done-flag).
   Walkthrough steps may use `tap` (e.g. Edit opens the package form, then Umi points at the price). The Work list's
   room sections carry `data-room` so a walkthrough can find, say, the Studio's pieces.
-- **Umi's AI (optional).** With `AI_API_KEY` set, free-form questions in the guide chat go to an AI model
-  (`lib/umiAi.ts`, via the admin-only `askUmiAction`). Any OpenAI-compatible chat API works: `AI_PROVIDER` gemini
-  (default; free key from Google AI Studio), groq, or openrouter, with `AI_MODEL` / `AI_BASE_URL` overrides. The
-  system prompt carries the whole guidebook, so Umi answers from it and returns a guidebook topic id when one fits
-  (the chat then shows that topic's Show me how / Take me there). Without a key, or if the model fails, the chat
-  uses the written guidebook as before. Only what Caitly types in the chat is sent.
+- **Umi's AI (optional, all free).** Free-form questions in the guide chat go through `askUmiAction`
+  (`app/admin/actions/umi.ts`): first **Umi AI**, its own memory (`UmiMemory` table, `lib/umiBrain.ts`: TF-IDF
+  cosine similarity with light stemming and synonyms; answers on its own at ≥ 0.72); if it isn't confident, the
+  question silently rotates through the providers that have a key, **Gemini → Groq → OpenRouter** (`lib/umiAi.ts`,
+  all OpenAI-compatible; `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, optional `*_MODEL`; OpenRouter uses
+  its `openrouter/free` router). The first good answer wins and Umi **learns** it (standalone questions only; capped
+  at 500, least-used pruned). If every provider is unavailable, Umi offers its best guess (≥ 0.45), else the written
+  guidebook. Each AI answer has "Not right?", which makes Umi forget it. Providers get the whole guidebook as context
+  and return a guidebook topic id, so answers stay accurate and keep Show me how / Take me there. Only what Caitly
+  types is sent.
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form
   after its action runs and that would wipe unsaved edits on a failed save. Uploads go browser → Vercel Blob,

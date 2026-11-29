@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { askUmiAction, umiHasAi } from "@/app/admin/actions/umi";
+import { askUmiAction, forgetUmiAnswer, umiHasAi } from "@/app/admin/actions/umi";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
 import "./tour.css";
@@ -16,6 +16,10 @@ type Msg = {
   entry?: GuideEntry;
   /** an AI answer's matching topic: just its buttons */
   acts?: GuideEntry;
+  /** an AI answer Umi has learned (or answered from): "Not right?" forgets it */
+  memoryId?: string;
+  /** an AI answer (gets the "Not right?" link) */
+  ai?: boolean;
   topics?: "all" | GuideCat;
 };
 
@@ -100,7 +104,10 @@ export default function GuideChat({
       return;
     }
     const acts = reply.topic ? GUIDE.find((g) => g.id === reply.topic) : undefined;
-    setMsgs((m) => [...m, { id: n.current++, from: "umi", text: reply.text, acts }]);
+    setMsgs((m) => [
+      ...m,
+      { id: n.current++, from: "umi", text: reply.text, acts, ai: true, memoryId: reply.memoryId },
+    ]);
   };
 
   const ask = (text: string, entry: GuideEntry | null) => {
@@ -194,6 +201,26 @@ export default function GuideChat({
             <div key={m.id} className={`sg-msg from-${m.from}`}>
               {m.text && <p className="sg-text">{m.text}</p>}
               {m.acts && <Acts e={m.acts} />}
+              {m.ai && (
+                <button
+                  type="button"
+                  className="sg-wrong"
+                  onClick={() => {
+                    if (m.memoryId) void forgetUmiAnswer(m.memoryId).catch(() => {});
+                    setMsgs((all) => [
+                      ...all.map((x) => (x.id === m.id ? { ...x, ai: false } : x)),
+                      {
+                        id: n.current++,
+                        from: "umi",
+                        text: "Thank you! I’ve forgotten that answer, so I won’t repeat it. Could you ask me another way, or pick a topic?",
+                      },
+                      { id: n.current++, from: "umi", topics: "all" },
+                    ]);
+                  }}
+                >
+                  Not right?
+                </button>
+              )}
               {m.entry && (
                 <>
                   <p className="sg-q">{m.entry.q}</p>

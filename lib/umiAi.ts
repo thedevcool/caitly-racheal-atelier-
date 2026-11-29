@@ -1,38 +1,57 @@
 /**
- * Umi's AI brain for the admin guide chat (server only). Optional: with no key,
- * the chat simply uses the written guidebook (lib/guide.ts), exactly as before.
+ * The AI providers behind Umi's guide chat (server only), tried in turn:
+ * Google Gemini → Groq → OpenRouter. Each is free and optional: a provider
+ * is used only when its key is set, and when one fails (no key, over its
+ * free limit, down) the question silently passes to the next. Umi's own
+ * memory (lib/umiBrain.ts) sits in front of them and learns their answers.
  *
- * Any provider with an OpenAI-style chat API works. Free options:
- * - gemini (default): a free key from Google AI Studio, no card needed.
- * - groq: a free GroqCloud key, no card needed.
- * - openrouter: a free OpenRouter key, with one of its free models.
- * Set AI_API_KEY (and AI_PROVIDER if not gemini). AI_MODEL overrides the model,
- * and AI_BASE_URL any other OpenAI-compatible service.
+ * - GEMINI_API_KEY: free from Google AI Studio, no card. GEMINI_MODEL optional.
+ * - GROQ_API_KEY: free from GroqCloud, no card. GROQ_MODEL optional.
+ * - OPENROUTER_API_KEY: free from OpenRouter; uses its free-models router. OPENROUTER_MODEL optional.
  *
- * Umi only ever sees what Caitly types into the chat (no visitor data, no
- * enquiries), and answers from the guidebook, so it stays accurate to her site.
+ * All three speak the same OpenAI-style chat API. Only what Caitly types into
+ * the chat is ever sent (no visitor data, no enquiries).
  */
 import { GUIDE } from "./guide";
 
 export type ChatTurn = { from: "you" | "umi"; text: string };
+export type ProviderId = "gemini" | "groq" | "openrouter";
 export type UmiReply = { text: string; topic: string | null };
+export type Provider = { id: ProviderId; base: string; key: string; model: string };
 
-const PRESETS: Record<string, { base: string; model?: string }> = {
-  gemini: { base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-flash-latest" },
-  groq: { base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
-  openrouter: { base: "https://openrouter.ai/api/v1" }, // pick a free model with AI_MODEL (ids end in ":free")
-};
+const ORDER: { id: ProviderId; base: string; keyVar: string; modelVar: string; model: string }[] = [
+  {
+    id: "gemini",
+    base: "https://generativelanguage.googleapis.com/v1beta/openai",
+    keyVar: "GEMINI_API_KEY",
+    modelVar: "GEMINI_MODEL",
+    model: "gemini-flash-latest",
+  },
+  {
+    id: "groq",
+    base: "https://api.groq.com/openai/v1",
+    keyVar: "GROQ_API_KEY",
+    modelVar: "GROQ_MODEL",
+    model: "openai/gpt-oss-120b",
+  },
+  {
+    id: "openrouter",
+    base: "https://openrouter.ai/api/v1",
+    keyVar: "OPENROUTER_API_KEY",
+    modelVar: "OPENROUTER_MODEL",
+    model: "openrouter/free", // OpenRouter picks one of its free models each time
+  },
+];
 
-export function aiConfig(env: Record<string, string | undefined> = process.env) {
-  const key = env.AI_API_KEY?.trim();
-  if (!key) return null;
-  const preset = PRESETS[(env.AI_PROVIDER ?? "gemini").toLowerCase()] ?? PRESETS.gemini;
-  const base = (env.AI_BASE_URL?.trim() || preset.base).replace(/\/+$/, "");
-  const model = env.AI_MODEL?.trim() || preset.model;
-  return model ? { key, base, model } : null;
+/** The providers with a key, in rotation order. */
+export function providers(env: Record<string, string | undefined> = process.env): Provider[] {
+  return ORDER.flatMap((p) => {
+    const key = env[p.keyVar]?.trim();
+    return key ? [{ id: p.id, base: p.base, key, model: env[p.modelVar]?.trim() || p.model }] : [];
+  });
 }
 
-/** The guidebook, compactly, as Umi's knowledge. */
+/** The guidebook, compactly, as the providers' knowledge. */
 function knowledge() {
   return GUIDE.map((g) => `[${g.id}] ${g.q}\n${g.steps.map((s) => `- ${s}`).join("\n")}`).join("\n\n");
 }
@@ -49,7 +68,7 @@ How to answer:
 Guidebook:
 ${knowledge()}`;
 
-/** Pull {"reply","topic"} out of the model's answer; tolerate stray text around it. */
+/** Pull {"reply","topic"} out of a model's answer; tolerate stray text around it. */
 export function parseReply(raw: string): UmiReply | null {
   const ids = new Set(GUIDE.map((g) => g.id));
   const text = raw.trim();
@@ -73,10 +92,8 @@ const tidy = (s: string) =>
     .trim()
     .slice(0, 1200);
 
-/** Ask Umi. Returns null when there's no key or the service can't answer (the chat then uses the guidebook). */
-export async function askUmi(history: ChatTurn[]): Promise<UmiReply | null> {
-  const cfg = aiConfig();
-  if (!cfg) return null;
+/** Ask one provider. Null when it can't answer (no quota, error, timeout, garbled reply). */
+export async function askProvider(p: Provider, history: ChatTurn[]): Promise<UmiReply | null> {
   const messages = [
     { role: "system", content: SYSTEM },
     ...history.slice(-8).map((t) => ({
@@ -85,11 +102,11 @@ export async function askUmi(history: ChatTurn[]): Promise<UmiReply | null> {
     })),
   ];
   try {
-    const r = await fetch(`${cfg.base}/chat/completions`, {
+    const r = await fetch(`${p.base}/chat/completions`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${cfg.key}` },
-      body: JSON.stringify({ model: cfg.model, messages, temperature: 0.3, max_tokens: 500 }),
-      signal: AbortSignal.timeout(20000),
+      headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
+      body: JSON.stringify({ model: p.model, messages, temperature: 0.3, max_tokens: 500 }),
+      signal: AbortSignal.timeout(15000),
       cache: "no-store",
     });
     if (!r.ok) return null;
@@ -99,4 +116,16 @@ export async function askUmi(history: ChatTurn[]): Promise<UmiReply | null> {
   } catch {
     return null;
   }
+}
+
+/** Gemini first, then Groq, then OpenRouter: the first good answer wins. */
+export async function rotate(
+  history: ChatTurn[],
+  list: Provider[] = providers(),
+): Promise<(UmiReply & { by: ProviderId }) | null> {
+  for (const p of list) {
+    const out = await askProvider(p, history);
+    if (out) return { ...out, by: p.id };
+  }
+  return null;
 }

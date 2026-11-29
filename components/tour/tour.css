@@ -504,6 +504,22 @@
   color: #ede6da;
   border-bottom-right-radius: 6px;
 }
+.sg-wrong {
+  display: block;
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #7a5a2c;
+  font:
+    500 13px var(--font-inter),
+    system-ui,
+    sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .sg-text {
   white-space: pre-line; /* Umi's AI answers may come as numbered lines */
 }
