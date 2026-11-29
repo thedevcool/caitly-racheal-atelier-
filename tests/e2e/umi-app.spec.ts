@@ -8,7 +8,7 @@ test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, "needs ADMIN_EMAIL and E2E_ADMIN_PASS
 
 test("/chat asks her to sign in, then opens the Umi app", async ({ page }) => {
   await page.goto("/chat");
-  await expect(page).toHaveURL(/\/admin\/login\?next=%2Fadmin%2Fchat|\/admin\/login\?next=\/admin\/chat/);
+  await expect(page).toHaveURL(/\/admin\/login\?.*%2Fadmin%2Fchat/);
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Enter the atelier" }).click();

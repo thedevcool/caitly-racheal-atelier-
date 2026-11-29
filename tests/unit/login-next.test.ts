@@ -10,6 +10,11 @@ describe("after signing in", () => {
     expect(await safeNext("/admin/chat")).toBe("/admin/chat");
     expect(await safeNext("/admin/work")).toBe("/admin/work");
   });
+  it("keeps only the path of the address Auth.js adds", async () => {
+    expect(await safeNext("http://localhost:3000/admin/chat")).toBe("/admin/chat");
+    expect(await safeNext("https://evil.test/admin/chat")).toBe("/admin/chat");
+    expect(await safeNext("https://evil.test/elsewhere")).toBe("/admin");
+  });
   it("never to another site or anything odd", async () => {
     for (const bad of [
       "https://evil.test",

@@ -5,8 +5,13 @@ import { safeNext } from "./actions";
 
 export const metadata = { title: "Sign in" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const next = await safeNext((await searchParams).next);
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string; callbackUrl?: string }>;
+}) {
+  const params = await searchParams;
+  const next = await safeNext(params.next ?? params.callbackUrl);
   if ((await auth())?.user) redirect(next);
   const configured = !!(
     process.env.ADMIN_EMAIL &&
