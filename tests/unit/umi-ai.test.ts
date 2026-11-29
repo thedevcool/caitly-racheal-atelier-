@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseReply, providers, rotate, type Provider } from "@/lib/umiAi";
-import { CONFIDENT, GUESS, learnable, rank, tokens, type Memory } from "@/lib/umiBrain";
+import { closestTopic, CONFIDENT, GUESS, learnable, rank, tokens, type Memory } from "@/lib/umiBrain";
 
 describe("the provider rotation", () => {
   it("uses only providers with a key, always Gemini → Groq → OpenRouter", () => {
@@ -120,5 +120,19 @@ describe("Umi AI (its own memory)", () => {
     expect(learnable("How do I set my prices?", 0)).toBe(true);
     expect(learnable("and then?", 0)).toBe(false);
     expect(learnable("How do I set my prices?", 2)).toBe(false); // a follow-up depends on the chat
+  });
+});
+
+describe("every answer gets Show me how and Take me there", () => {
+  it("links an AI answer to the closest guidebook topic when the provider named none", () => {
+    expect(closestTopic("how can I change what my prices are")).toBe("prices");
+    expect(closestTopic("my reel won't upload")).toBe("video");
+    expect(closestTopic("where do new client briefs show up")).toBe("enquiries");
+    // or from the answer, when the question alone is vague
+    expect(closestTopic("help me with this", "Go to Testimonials and add their words.")).toBe("testimonial");
+  });
+
+  it("links nothing when the guidebook has nothing related", () => {
+    expect(closestTopic("what's the weather like today")).toBeNull();
   });
 });

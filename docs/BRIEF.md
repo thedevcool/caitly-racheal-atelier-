@@ -541,7 +541,8 @@ TURNSTILE_SECRET_KEY=
   its `openrouter/free` router). The first good answer wins and Umi **learns** it (standalone questions only; capped
   at 500, least-used pruned). If every provider is unavailable, Umi offers its best guess (≥ 0.45), else the written
   guidebook. Each AI answer has "Not right?", which makes Umi forget it. Providers get the whole guidebook as context
-  and return a guidebook topic id, so answers stay accurate and keep Show me how / Take me there. Only what Caitly
+  and return a guidebook topic id; when none is named, `closestTopic` picks the nearest one, so every answer keeps
+  Show me how / Take me there (every guidebook entry has both). Only what Caitly
   types is sent.
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form

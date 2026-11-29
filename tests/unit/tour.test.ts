@@ -67,14 +67,13 @@ describe("Umi's guidebook", () => {
     expect(answer("   ")).toBeNull();
   });
 
-  it("groups every topic, and offers Show me how and Take me there for tasks", () => {
+  it("groups every topic, and gives every answer Show me how and Take me there", () => {
     const cats = new Set(CATS.map((c) => c.id));
     for (const g of GUIDE) {
       expect(cats.has(g.cat), g.id).toBe(true);
-      if (g.cat !== "help") {
-        expect(g.link, `${g.id} has Take me there`).toBeTruthy();
-        expect(g.how?.length, `${g.id} has Show me how`).toBeGreaterThan(0);
-      }
+      // every answer offers both (the tour topic's "Show me how" is Replay the tour)
+      expect(g.link, `${g.id} has Take me there`).toBeTruthy();
+      if (g.id !== "tour") expect(g.how?.length, `${g.id} has Show me how`).toBeGreaterThan(0);
     }
     expect(GUIDE.length).toBeGreaterThanOrEqual(30);
   });

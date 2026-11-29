@@ -6,6 +6,8 @@
  * answered by Umi itself; anything else goes to the providers, whose answer it
  * then learns. Pure functions, so they're unit tested.
  */
+import { GUIDE } from "./guide";
+
 export type Memory = { id: string; question: string; answer: string; topic: string | null };
 
 /** Above this, Umi answers on its own; below it, it asks the providers. */
@@ -100,4 +102,25 @@ export function rank(question: string, memories: Memory[]): { memory: Memory; sc
 /** Worth remembering? Only clear, standalone questions (not "and then?" follow-ups). */
 export function learnable(question: string, turnsBefore: number) {
   return tokens(question).length >= 2 && turnsBefore === 0;
+}
+
+/** Below this, nothing in the guidebook is related enough to link to. */
+export const RELATED = 0.2;
+
+/**
+ * The guidebook topic closest to a question (or, failing that, to the answer
+ * given), so every answer can offer "Show me how" and "Take me there".
+ */
+export function closestTopic(question: string, answer = ""): string | null {
+  const pages = GUIDE.map((g) => ({
+    id: g.id,
+    question: `${g.q} ${g.keys.map((k) => k.replace(/^~/, "")).join(" ")}`,
+    answer: "",
+    topic: g.id,
+  }));
+  for (const text of [question, `${question} ${answer}`]) {
+    const [top] = rank(text, pages);
+    if (top && top.score >= RELATED) return top.memory.id;
+  }
+  return null;
 }

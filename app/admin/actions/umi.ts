@@ -3,7 +3,7 @@
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { providers, rotate, type ChatTurn, type ProviderId } from "@/lib/umiAi";
-import { CONFIDENT, GUESS, learnable, rank } from "@/lib/umiBrain";
+import { closestTopic, CONFIDENT, GUESS, learnable, rank } from "@/lib/umiBrain";
 
 export type UmiAnswer = {
   text: string;
@@ -44,11 +44,14 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
   const best = earlier === 0 ? rank(last.text, memories)[0] : undefined;
   if (best && best.score >= CONFIDENT) {
     await db.umiMemory.update({ where: { id: best.memory.id }, data: { hits: { increment: 1 } } });
-    return { text: best.memory.answer, topic: best.memory.topic, by: "umi", memoryId: best.memory.id };
+    const topic = best.memory.topic ?? closestTopic(last.text, best.memory.answer);
+    return { text: best.memory.answer, topic, by: "umi", memoryId: best.memory.id };
   }
 
   // 2. The providers, in turn; Umi learns the answer
-  const out = await rotate(turns);
+  const rotated = await rotate(turns);
+  // Every answer gets Show me how / Take me there: if the provider named no topic, Umi picks the closest
+  const out = rotated && { ...rotated, topic: rotated.topic ?? closestTopic(last.text, rotated.text) };
   if (out) {
     let memoryId: string | undefined;
     if (learnable(last.text, earlier)) {
@@ -62,8 +65,10 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
   }
 
   // 3. Every provider is unavailable: Umi's best guess, if it has one
-  if (best && best.score >= GUESS)
-    return { text: best.memory.answer, topic: best.memory.topic, by: "umi", memoryId: best.memory.id };
+  if (best && best.score >= GUESS) {
+    const topic = best.memory.topic ?? closestTopic(last.text, best.memory.answer);
+    return { text: best.memory.answer, topic, by: "umi", memoryId: best.memory.id };
+  }
   return null;
 }
 
