@@ -13,6 +13,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Android: when the keyboard opens, the app shrinks above it (instead of the
+  // keyboard covering the message box)
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f7f2ea" },
     { media: "(prefers-color-scheme: dark)", color: "#0e0c0b" },

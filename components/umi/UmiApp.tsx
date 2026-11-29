@@ -105,6 +105,31 @@ export function UmiApp({
       .then(setChats)
       .catch(() => {});
 
+  // The keyboard never covers the message box: the app fits the space above it
+  // (Android's "resizes-content" does this too; this covers iPhone and any
+  // browser that ignores it), and the newest message stays in view
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => {
+      const el = frame.current;
+      if (!el) return;
+      const list = el.querySelector<HTMLElement>(".sg-list");
+      const atEnd = !!list && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      el.style.setProperty("--app-h", `${Math.round(vv.height)}px`);
+      el.style.setProperty("--app-top", `${Math.round(vv.offsetTop)}px`);
+      if (list && atEnd) requestAnimationFrame(() => (list.scrollTop = list.scrollHeight));
+    };
+    fit();
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+    };
+  }, []);
+
   // Keep the app on her phone (public/umi-sw.js), and bring the chat list up
   // to date (the screen may have opened from the phone's saved copy)
   useEffect(() => {
@@ -114,7 +139,7 @@ export function UmiApp({
   }, []);
 
   return (
-    <div className="ua" data-look={look === "auto" ? undefined : look}>
+    <div className="ua" ref={frame} data-look={look === "auto" ? undefined : look}>
       <UmiSplash />
       <UmiIntro delay={2800} />
       <header className="ua-top">
