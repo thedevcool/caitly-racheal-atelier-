@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/* A tiny in-memory stand-in for the database, just enough for Umi's changes */
+const store = vi.hoisted(() => ({
+  settings: {} as Record<string, unknown>,
+  rooms: [] as Record<string, unknown>[],
+  packages: [] as Record<string, unknown>[],
+  works: [] as Record<string, unknown>[],
+  testimonials: [] as Record<string, unknown>[],
+}));
+vi.mock("@/lib/db", () => {
+  const byId = (list: Record<string, unknown>[], id: unknown) => list.find((x) => x.id === id) ?? null;
+  return {
+    db: {
+      siteSettings: {
+        findUniqueOrThrow: async () => store.settings,
+        update: async ({ data }: { data: object }) => Object.assign(store.settings, data),
+      },
+      room: {
+        findUnique: async ({ where }: { where: { slug: string } }) =>
+          store.rooms.find((r) => r.slug === where.slug) ?? null,
+        count: async ({ where }: { where: { NOT: { id: string } } }) =>
+          store.rooms.filter((r) => r.visible && r.id !== where.NOT.id).length,
+        update: async ({ where, data }: { where: { id: string }; data: object }) =>
+          Object.assign(byId(store.rooms, where.id)!, data),
+      },
+      package: {
+        findUnique: async ({ where }: { where: { id: string } }) => byId(store.packages, where.id),
+        update: async ({ where, data }: { where: { id: string }; data: object }) =>
+          Object.assign(byId(store.packages, where.id)!, data),
+      },
+      work: {
+        findUnique: async ({ where }: { where: { id: string } }) => byId(store.works, where.id),
+        findMany: async ({ where }: { where: { roomId: string } }) =>
+          store.works
+            .filter((w) => w.roomId === where.roomId)
+            .sort((a, b) => (a.order as number) - (b.order as number)),
+        update: async ({ where, data }: { where: { id: string }; data: object }) =>
+          Object.assign(byId(store.works, where.id)!, data),
+      },
+      testimonial: {
+        findFirst: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => store.testimonials.push(data),
+      },
+      $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops),
+    },
+  };
+});
+
+import { check } from "@/lib/umiApply";
+
+beforeEach(() => {
+  store.settings = { heroHeadline: "I breathe *life* into brands.", confirmVisitor: false, instagram: null };
+  store.rooms = [
+    {
+      id: "r1",
+      slug: "studio",
+      name: "The Studio",
+      headline: "Sites that *sell*",
+      visible: true,
+      chips: ["Web"],
+    },
+    { id: "r2", slug: "library", name: "The Library", headline: "Quiet", visible: false, chips: [] },
+  ];
+  store.packages = [
+    { id: "p1", name: "UGC pack", priceFrom: "From [your price]", items: [], visible: false },
+  ];
+  store.works = ["a", "b", "c"].map((id, order) => ({ id, roomId: "r1", title: id.toUpperCase(), order }));
+  store.testimonials = [];
+});
+
+describe("Umi's changes: checked like the admin forms, and undoable", () => {
+  it("changes a headline, shows before → after, and undoes it", async () => {
+    const c = await check({ kind: "words", field: "heroHeadline", value: "Beauty that *moves*." });
+    expect(c.proposal).toMatchObject({
+      label: "Hero headline",
+      before: "I breathe *life* into brands.",
+      after: "Beauty that *moves*.",
+      preview: true,
+      href: "/admin/content",
+      input: "heroHeadline",
+    });
+    const undo = await c.run();
+    expect(store.settings.heroHeadline).toBe("Beauty that *moves*.");
+    await (await check(undo)).run();
+    expect(store.settings.heroHeadline).toBe("I breathe *life* into brands.");
+  });
+
+  it("refuses what the forms refuse", async () => {
+    await expect(check({ kind: "words", field: "heroHeadline", value: "Half *italic" })).rejects.toThrow(
+      /star/,
+    );
+    await expect(check({ kind: "words", field: "heroCtaPrimary", value: "x".repeat(41) })).rejects.toThrow(
+      /40/,
+    );
+    await expect(check({ kind: "words", field: "heroIntro", value: "  " })).rejects.toThrow(/empty/);
+    await expect(check({ kind: "setting", field: "instagram", value: "instagram.com/me" })).rejects.toThrow(
+      /https/,
+    );
+    await expect(check({ kind: "setting", field: "defaultTheme", value: "neon" })).rejects.toThrow();
+  });
+
+  it("won't publish a package without a real price, or hide the last room", async () => {
+    await expect(check({ kind: "package", pkg: "p1", field: "visible", value: true })).rejects.toThrow(
+      /price/,
+    );
+    await (await check({ kind: "package", pkg: "p1", field: "priceFrom", value: "From $250" })).run();
+    await (await check({ kind: "package", pkg: "p1", field: "visible", value: true })).run();
+    expect(store.packages[0]).toMatchObject({ priceFrom: "From $250", visible: true });
+    await expect(check({ kind: "room", room: "studio", field: "visible", value: false })).rejects.toThrow(
+      /one room/,
+    );
+  });
+
+  it("moves a piece first, and Undo puts it back exactly where it was", async () => {
+    const c = await check({ kind: "moveWork", work: "c", to: "first" });
+    expect(c.proposal.after).toBe("First in its room");
+    const undo = await c.run();
+    const order = () =>
+      [...store.works].sort((a, b) => (a.order as number) - (b.order as number)).map((w) => w.id);
+    expect(order()).toEqual(["c", "a", "b"]);
+    await (await check(undo!)).run();
+    expect(order()).toEqual(["a", "b", "c"]);
+  });
+
+  it("adds a testimonial hidden, for her to confirm, with no automatic undo", async () => {
+    const c = await check({ kind: "testimonial", quote: "“Magic.”", name: "Ada", role: "Glow Co." });
+    expect(c.proposal.label).toMatch(/hidden/);
+    expect(await c.run()).toBeNull();
+    expect(store.testimonials[0]).toMatchObject({ quote: "Magic.", name: "Ada", visible: false });
+  });
+
+  it("rejects anything outside the safe list, and unknown items", async () => {
+    await expect(check({ kind: "delete", what: "everything" })).rejects.toThrow();
+    await expect(check({ kind: "words", field: "adminPassword", value: "x" })).rejects.toThrow();
+    await expect(check({ kind: "work", work: "nope", field: "title", value: "X" })).rejects.toThrow(/find/);
+  });
+});

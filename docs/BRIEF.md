@@ -544,6 +544,17 @@ TURNSTILE_SECRET_KEY=
   and return a guidebook topic id; when none is named, `closestTopic` picks the nearest one, so every answer keeps
   Show me how / Take me there (every guidebook entry has both). Only what Caitly
   types is sent.
+- **Umi does it for her (requested by the client).** In the guide chat she can ask Umi to change or write things.
+  The providers get a snapshot of the site (`siteState()` in `lib/umiApply.ts`) and return proposed `changes` from a
+  short safe list (`lib/umiChanges.ts`: Words text, room text/chips/visibility, package name/price/items/publish/
+  featured, piece text/flags/position, a few settings, and new testimonials added hidden). Each change is checked with
+  the same rules as the admin forms (`check()`), shown as a card with before → after, **Apply**, **Preview** (via the
+  draft preview) and **Not this**; after Apply, **Undo**. Nothing is saved until she taps Apply; Umi never deletes,
+  never touches images, passwords or keys, and never writes a client's quote. "Do/write" requests skip Umi's memory
+  and aren't learned. **✦ Write with Umi** sits beside text boxes (`components/admin/fields.tsx`) and opens the chat
+  with a request for that field. **Uploads:** after a picture (or a video's poster) uploads, `describeUpload` sends it
+  to a vision-capable provider (Gemini, then OpenRouter) and Umi fills empty alt text and suggests a title, category
+  and hook ("Use these"). New guidebook group "Umi can do it" and a tour step.
 - **Phases 2–6 notes:** schema additions `LoginAttempt` (hashed-IP login rate limit) and `Draft` (Preview of
   unsaved edits via draft mode). Admin forms submit manually (no `<form action>`), because React resets a form
   after its action runs and that would wipe unsaved edits on a failed save. Uploads go browser → Vercel Blob,

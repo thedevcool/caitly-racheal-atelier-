@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { visitorHeaders } from "./helpers";
 import { watchErrors } from "./helpers";
 import type { Page } from "@playwright/test";
 
@@ -314,7 +315,7 @@ test("below the first screen, the page builds itself piece by piece as it scroll
 });
 
 test("with reduced motion the contact form can still be filled in and sent", async ({ browser }) => {
-  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const context = await browser.newContext({ reducedMotion: "reduce", extraHTTPHeaders: visitorHeaders() });
   await context.addInitScript(() => {
     sessionStorage.setItem("atelier-intro", "1");
     sessionStorage.setItem("atelier-seen", JSON.stringify("*"));

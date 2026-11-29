@@ -11,22 +11,77 @@ import { useFieldError } from "./AdminForm";
 
 type Base = { label: string; name: string; hint?: ReactNode };
 
+/** Text fields Umi offers to write: every text area, plus these short ones. */
+const WRITABLE = new Set([
+  "heroHeadline",
+  "heroCtaPrimary",
+  "heroCtaSecondary",
+  "contactHeadline",
+  "contactButton",
+  "headline",
+  "ctaLabel",
+  "galleryTitle",
+  "galleryCaption",
+  "title",
+  "hook",
+  "seoTitle",
+]);
+/** Never written by Umi: a client's own words must be theirs. */
+const NOT_WRITABLE = new Set(["quote"]);
+
+/**
+ * "✦ Write with Umi": opens Umi's chat with a request to write this field,
+ * with enough context (the page, the item, the current text) to propose
+ * options she can Apply. (Picked up by components/admin/AdminHelp.tsx.)
+ */
+function writeWithUmi(button: HTMLButtonElement, label: string, field: string) {
+  const form = button.closest("form");
+  const el = form?.elements.namedItem(field);
+  const current = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.trim() : "";
+  const hidden = (n: string) => (form?.elements.namedItem(n) as HTMLInputElement | null)?.value;
+  const item = [
+    document.querySelector("h1")?.textContent?.trim(),
+    hidden("slug") && `room ${hidden("slug")}`,
+    hidden("id") && `id ${hidden("id")}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const text =
+    `Write 3 options for “${label}” (field ${field}) on ${item || location.pathname}.` +
+    (current ? ` It currently says: “${current.slice(0, 400)}”.` : " It’s empty right now.");
+  dispatchEvent(new CustomEvent("umi-ask", { detail: text }));
+}
+
 function Wrap({
   label,
   hint,
   error,
   id,
+  write,
   children,
 }: {
   label: string;
   hint?: ReactNode;
   error?: string;
   id: string;
+  /** the field name, when Umi may write it */
+  write?: string;
   children: ReactNode;
 }) {
   return (
     <div className={error ? "a-field has-error" : "a-field"}>
-      <label htmlFor={id}>{label}</label>
+      <div className="a-label-row">
+        <label htmlFor={id}>{label}</label>
+        {write && (
+          <button
+            type="button"
+            className="a-umi-write"
+            onClick={(e) => writeWithUmi(e.currentTarget, label, write)}
+          >
+            ✦ Write with Umi<span className="sr-only"> for “{label}”</span>
+          </button>
+        )}
+      </div>
       {children}
       {hint && (
         <p className="a-hint" id={`${id}-hint`}>
@@ -49,7 +104,13 @@ export function TextField({ label, name, hint, ...rest }: Base & InputHTMLAttrib
   const id = useId();
   const error = useFieldError(name);
   return (
-    <Wrap label={label} hint={hint} error={error} id={id}>
+    <Wrap
+      label={label}
+      hint={hint}
+      error={error}
+      id={id}
+      write={WRITABLE.has(name) && rest.type !== "email" && rest.type !== "url" ? name : undefined}
+    >
       <input
         id={id}
         name={name}
@@ -88,6 +149,7 @@ export function TextArea({
       }
       error={error}
       id={id}
+      write={NOT_WRITABLE.has(name) ? undefined : name}
     >
       <textarea
         id={id}

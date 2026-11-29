@@ -1,13 +1,15 @@
 import { test as base } from "@playwright/test";
+import { visitorHeaders } from "./helpers";
 
 /**
- * Every test starts as a returning visitor (and an owner who has had the tour) in this session who has already
+ * Every test is its own visitor (see visitorHeaders) and starts as a returning visitor (and an owner who has had the tour) in this session who has already
  * seen every page, so neither the name intro nor the first-visit assembly
  * runs and nothing is in flight while tests click and measure.
  * (The intro and the assembly are covered in home.spec.ts with fresh contexts.)
  */
 export const test = base.extend({
   page: async ({ page }, provide) => {
+    await page.setExtraHTTPHeaders(visitorHeaders()); // its own visitor, for the briefs-per-hour limit
     await page.addInitScript(() => {
       try {
         sessionStorage.setItem("atelier-intro", "1");
