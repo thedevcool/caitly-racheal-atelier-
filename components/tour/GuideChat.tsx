@@ -11,6 +11,7 @@ import {
   previewUmiChange,
   umiHasAi,
   umiAbilities,
+  umiCheckHelpers,
   umiStudioNews,
   type Picture,
   type StudioLink,
@@ -174,6 +175,31 @@ export default function GuideChat({
       .then(setVoice)
       .catch(() => setVoice(null));
   }, []);
+
+  // Tools → "Check Umi's helpers": a quick health check, written into the chat
+  useEffect(() => {
+    if (!inApp) return;
+    const check = async () => {
+      setTyping(true);
+      const list = await umiCheckHelpers().catch(() => null);
+      setTyping(false);
+      setMsgs((m) => [
+        ...m,
+        {
+          id: n.current++,
+          from: "umi",
+          text: list
+            ? `Here’s how my helpers are doing:\n\n${list
+                .map((c) => `${c.ok ? "✓" : c.ok === false ? "✗" : "–"} ${c.name}: ${c.detail}`)
+                .join("\n")}`
+            : "I couldn’t check my helpers just now. Are you online?",
+        },
+      ]);
+    };
+    const run = () => void check();
+    addEventListener("umi-check", run);
+    return () => removeEventListener("umi-check", run);
+  }, [inApp]);
 
   // App: anything new from CaitlyGen (a video ready, a script to review), and
   // "Send to Umi" from the studio, which opens the app with a message to send

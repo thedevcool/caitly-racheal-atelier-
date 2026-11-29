@@ -10,7 +10,7 @@
  *   last copy (or the Umi app) when there's no internet.
  * - Nothing she sends is ever stored here, and signing out clears the pages.
  */
-const VERSION = "umi-v2";
+const VERSION = "umi-v3";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const APP = "/admin/chat";
@@ -91,12 +91,13 @@ self.addEventListener("fetch", (event) => {
   if (!isPage && !isData) return;
   const key = url.pathname + url.search;
 
-  // The Umi app itself: straight from the phone, refreshed in the background
+  // The Umi app itself: the fresh screen when online (a saved one may belong to
+  // an older version, whose files are gone), the saved copy when offline or if
+  // the network is too slow to answer within 3 seconds
   if (isPage && url.pathname === APP && !url.search) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(PAGES);
-        const hit = await cache.match(APP);
         const fresh = fetch(req)
           .then(async (res) => {
             if (keepable(res)) await cache.put(APP, res.clone());
@@ -104,6 +105,10 @@ self.addEventListener("fetch", (event) => {
             return res;
           })
           .catch(() => null);
+        const slow = new Promise((resolve) => setTimeout(() => resolve("slow"), 3000));
+        const first = await Promise.race([fresh, slow]);
+        if (first && first !== "slow") return first;
+        const hit = await cache.match(APP);
         if (hit) {
           event.waitUntil(fresh);
           return hit;

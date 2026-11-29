@@ -111,6 +111,16 @@ test("Appearance in Tools: Match my phone → Night → Day, remembered on this 
   await expect(page.locator(".admin-root > .ua")).not.toHaveAttribute("data-look", /./);
 });
 
+test("Tools → Check Umi's helpers says which services work, and why not", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  await page.getByRole("button", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: /Check Umi’s helpers/ }).click();
+  await expect(page.getByText(/Here’s how my helpers are doing/)).toBeVisible({ timeout: 30000 });
+  // CI has no AI keys: Claude shows as not set up, with the setting to add
+  await expect(page.getByText(/Claude: not set up/)).toBeVisible();
+});
+
 test("Tools: My Portfolio opens the admin, CaitlyGen opens her studio", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/chat");

@@ -1563,3 +1563,12 @@
 .ua .sg-list {
   overscroll-behavior: contain;
 }
+
+/* Inside the app, while the chat's code arrives: Umi on the app's own background */
+.ua .ua-main .us.is-loading {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: transparent;
+  color: var(--u-ink);
+}

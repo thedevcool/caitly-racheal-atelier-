@@ -85,7 +85,15 @@ const reasonOf = async (r: Response) => {
   }
 };
 
-async function viaOpenRouter(prompt: string, aspect: Aspect, why: string[]): Promise<Buffer | null> {
+/** Milliseconds left for one attempt, within the whole picture's budget */
+const slice = (deadline: number, most: number) => Math.max(0, Math.min(most, deadline - Date.now()));
+
+async function viaOpenRouter(
+  prompt: string,
+  aspect: Aspect,
+  why: string[],
+  deadline: number,
+): Promise<Buffer | null> {
   const key = process.env.OPENROUTER_API_KEY?.trim();
   if (!key) return null;
   const chosen = process.env.OPENROUTER_IMAGE_MODEL?.trim();
@@ -94,7 +102,9 @@ async function viaOpenRouter(prompt: string, aspect: Aspect, why: string[]): Pro
     why.push("OpenRouter has no free picture model right now");
     return null;
   }
-  for (const model of models.slice(0, 3)) {
+  for (const model of models.slice(0, 2)) {
+    const ms = slice(deadline, 45_000);
+    if (ms < 8000) break;
     try {
       const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
@@ -105,7 +115,7 @@ async function viaOpenRouter(prompt: string, aspect: Aspect, why: string[]): Pro
           image_config: { aspect_ratio: aspect },
           messages: [{ role: "user", content: prompt }],
         }),
-        signal: AbortSignal.timeout(80000),
+        signal: AbortSignal.timeout(ms),
         cache: "no-store",
       });
       if (!r.ok) {
@@ -128,10 +138,12 @@ async function viaOpenRouter(prompt: string, aspect: Aspect, why: string[]): Pro
   return null;
 }
 
-async function viaCloudflare(prompt: string, why: string[]): Promise<Buffer | null> {
+async function viaCloudflare(prompt: string, why: string[], deadline: number): Promise<Buffer | null> {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!account || !token) return null;
+  const ms = slice(deadline, 40_000);
+  if (ms < 5000) return null;
   try {
     const r = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
@@ -139,7 +151,7 @@ async function viaCloudflare(prompt: string, why: string[]): Promise<Buffer | nu
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 8 }),
-        signal: AbortSignal.timeout(80000),
+        signal: AbortSignal.timeout(ms),
         cache: "no-store",
       },
     );
@@ -157,12 +169,19 @@ async function viaCloudflare(prompt: string, why: string[]): Promise<Buffer | nu
   }
 }
 
-async function viaPollinations(prompt: string, aspect: Aspect, why: string[]): Promise<Buffer | null> {
+async function viaPollinations(
+  prompt: string,
+  aspect: Aspect,
+  why: string[],
+  deadline: number,
+): Promise<Buffer | null> {
+  const ms = slice(deadline, 50_000);
+  if (ms < 8000) return null;
   if (!pollinationsOn()) return null;
   const [width, height] = SIZE[aspect];
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 1500))}?model=flux&width=${width}&height=${height}&nologo=true&private=true&enhance=false&seed=${Math.floor(Math.random() * 1e9)}`;
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(80000), cache: "no-store" });
+    const r = await fetch(url, { signal: AbortSignal.timeout(ms), cache: "no-store" });
     const type = r.headers.get("content-type") ?? "";
     if (!r.ok || !type.startsWith("image/")) {
       why.push(`Pollinations: ${r.ok ? "answered without a picture" : r.status}`);
@@ -179,21 +198,26 @@ async function viaPollinations(prompt: string, aspect: Aspect, why: string[]): P
 }
 
 /**
- * Paint a picture: OpenRouter, then Cloudflare Flux, then Pollinations. Null
- * if none can; `why` collects the real reasons (they're also logged).
+ * Paint a picture: Cloudflare Flux first (dependable and quick, when its keys
+ * are set), then OpenRouter's free models, then Pollinations. Each attempt is
+ * time-limited and the whole picture has a budget (`ms`), so a slow service
+ * never sinks the answer. Null if none can; `why` collects the real reasons
+ * (they're also logged).
  */
 export async function paint(
   prompt: string,
   aspect: Aspect = "16:9",
   why: string[] = [],
+  ms = 110_000,
 ): Promise<Painted | null> {
   const p = prompt.trim().slice(0, 3000);
   if (!p) return null;
-  const a = await viaOpenRouter(p, aspect, why);
-  if (a) return { data: a, by: "openrouter" };
-  const b = await viaCloudflare(`${p} (${aspect} composition)`, why);
+  const deadline = Date.now() + ms;
+  const b = await viaCloudflare(`${p} (${aspect} composition)`, why, deadline);
   if (b) return { data: b, by: "cloudflare" };
-  const c = await viaPollinations(p, aspect, why);
+  const a = await viaOpenRouter(p, aspect, why, deadline);
+  if (a) return { data: a, by: "openrouter" };
+  const c = await viaPollinations(p, aspect, why, deadline);
   if (c) return { data: c, by: "pollinations" };
   if (why.length) console.warn(`Umi: couldn't paint: ${why.join(" | ")}`);
   return null;
