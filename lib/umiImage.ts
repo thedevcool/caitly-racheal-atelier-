@@ -44,10 +44,10 @@ async function bytesOf(src: string): Promise<Buffer | null> {
   return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
 }
 
-/** OpenRouter's free picture models right now (cached for an hour) */
-let freeModels: { at: number; ids: string[] } | null = null;
-export async function freeImageModels(key: string): Promise<string[]> {
-  if (freeModels && Date.now() - freeModels.at < 3_600_000) return freeModels.ids;
+/** OpenRouter's free picture models right now (cached for an hour); `sees`: it also takes a photo in */
+let freeModels: { at: number; list: { id: string; sees: boolean }[] } | null = null;
+async function freePictureModels(key: string) {
+  if (freeModels && Date.now() - freeModels.at < 3_600_000) return freeModels.list;
   try {
     const r = await fetch("https://openrouter.ai/api/v1/models", {
       headers: { authorization: `Bearer ${key}` },
@@ -58,22 +58,27 @@ export async function freeImageModels(key: string): Promise<string[]> {
     const j = (await r.json()) as {
       data?: {
         id: string;
-        architecture?: { output_modalities?: string[] };
+        architecture?: { output_modalities?: string[]; input_modalities?: string[] };
         pricing?: Record<string, string | undefined>;
       }[];
     };
     const free = (p: Record<string, string | undefined> = {}) =>
       Object.values(p).every((v) => v === undefined || Number(v) === 0);
-    const ids = (j.data ?? [])
+    const list = (j.data ?? [])
       .filter((m) => m.architecture?.output_modalities?.includes("image") && free(m.pricing))
-      .map((m) => m.id)
-      .slice(0, 4);
-    freeModels = { at: Date.now(), ids };
-    return ids;
+      .map((m) => ({ id: m.id, sees: !!m.architecture?.input_modalities?.includes("image") }))
+      .slice(0, 6);
+    freeModels = { at: Date.now(), list };
+    return list;
   } catch {
     return [];
   }
 }
+export const freeImageModels = async (key: string) =>
+  (await freePictureModels(key)).map((m) => m.id).slice(0, 4);
+/** Free models that can take her photo and keep her in the new picture */
+export const freeEditModels = async (key: string) =>
+  (await freePictureModels(key)).filter((m) => m.sees).map((m) => m.id);
 
 const reasonOf = async (r: Response) => {
   try {
@@ -232,6 +237,176 @@ export function paintTrouble(why: string[]): string {
     return "OpenRouter has no free picture model at the moment";
   if (/took too long/.test(all)) return "the picture services took too long";
   return "the free picture services couldn’t paint it just now";
+}
+
+/* ---------- Her, in a new picture (from a photo she shared of herself) ---------- */
+
+const KEEP =
+  "Use the person in the attached photo: keep her face, features, skin tone and hair exactly as they are (same person), and place her in this new scene: ";
+
+/** Google's Gemini image model ("Nano Banana"): best at keeping a face true. Paid (about $0.04 a picture), so only with GEMINI_IMAGE_EDIT=on. */
+export const geminiEditOn = () =>
+  !!process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_IMAGE_EDIT?.trim().toLowerCase() === "on";
+
+async function editViaGemini(prompt: string, aspect: Aspect, ref: Buffer, why: string[], deadline: number) {
+  if (!geminiEditOn()) return null;
+  const ms = slice(deadline, 60_000);
+  if (ms < 8000) return null;
+  const model = process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
+  try {
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY!.trim() },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { inline_data: { mime_type: "image/jpeg", data: ref.toString("base64") } },
+                { text: KEEP + prompt },
+              ],
+            },
+          ],
+          generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: aspect } },
+        }),
+        signal: AbortSignal.timeout(ms),
+        cache: "no-store",
+      },
+    );
+    if (!r.ok) {
+      why.push(`Gemini pictures: ${await reasonOf(r)}`);
+      return null;
+    }
+    const j = (await r.json()) as {
+      candidates?: { content?: { parts?: { inlineData?: { data?: string } }[] } }[];
+    };
+    const data = j.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data)?.inlineData?.data;
+    if (data) return Buffer.from(data, "base64");
+    why.push("Gemini pictures: answered without a picture");
+  } catch {
+    why.push("Gemini pictures: unreachable or too slow");
+  }
+  return null;
+}
+
+async function editViaOpenRouter(
+  prompt: string,
+  aspect: Aspect,
+  ref: Buffer,
+  why: string[],
+  deadline: number,
+) {
+  const key = process.env.OPENROUTER_API_KEY?.trim();
+  if (!key) return null;
+  // OPENROUTER_IMAGE_EDIT_MODEL (may be a paid model she chose), then any free one that takes a photo
+  const models = [
+    ...new Set(
+      [process.env.OPENROUTER_IMAGE_EDIT_MODEL?.trim(), ...(await freeEditModels(key))].filter(
+        Boolean,
+      ) as string[],
+    ),
+  ];
+  if (!models.length) {
+    why.push("OpenRouter has no free model that can use a photo right now");
+    return null;
+  }
+  for (const model of models.slice(0, 2)) {
+    const ms = slice(deadline, 50_000);
+    if (ms < 8000) break;
+    try {
+      const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model,
+          modalities: ["image", "text"],
+          image_config: { aspect_ratio: aspect },
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${ref.toString("base64")}` } },
+                { type: "text", text: KEEP + prompt },
+              ],
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(ms),
+        cache: "no-store",
+      });
+      if (!r.ok) {
+        why.push(`OpenRouter ${model}: ${await reasonOf(r)}`);
+        continue;
+      }
+      const j = (await r.json()) as {
+        choices?: { message?: { images?: { image_url?: { url?: string } }[] } }[];
+      };
+      const url = j.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+      const data = url ? await bytesOf(url) : null;
+      if (data?.length) return data;
+      why.push(`OpenRouter ${model}: answered without a picture`);
+    } catch {
+      why.push(`OpenRouter ${model}: unreachable or too slow`);
+    }
+  }
+  return null;
+}
+
+/** Pollinations' Kontext model (free): edits from a photo's public link */
+async function editViaPollinations(
+  prompt: string,
+  aspect: Aspect,
+  refUrl: string | null,
+  why: string[],
+  deadline: number,
+) {
+  if (!pollinationsOn() || !refUrl || !/^https:\/\//.test(refUrl)) return null;
+  const ms = slice(deadline, 60_000);
+  if (ms < 8000) return null;
+  const [width, height] = SIZE[aspect];
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent((KEEP + prompt).slice(0, 1500))}?model=kontext&image=${encodeURIComponent(refUrl)}&width=${width}&height=${height}&nologo=true&private=true&enhance=false`;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(ms), cache: "no-store" });
+    const type = r.headers.get("content-type") ?? "";
+    if (r.ok && type.startsWith("image/")) {
+      const data = Buffer.from(await r.arrayBuffer());
+      if (data.length > 1000) return data;
+    }
+    why.push(`Pollinations Kontext: ${r.ok ? "answered without a picture" : r.status}`);
+  } catch {
+    why.push("Pollinations Kontext: unreachable or too slow");
+  }
+  return null;
+}
+
+/**
+ * A new picture of her, from a photo she shared of herself: the paid Gemini
+ * model first when she switched it on (it keeps a face truest), then free
+ * options. Null if none can; `why` has the reasons.
+ */
+export async function paintFrom(
+  prompt: string,
+  aspect: Aspect,
+  ref: { data: Buffer; url: string | null },
+  why: string[] = [],
+  ms = 110_000,
+): Promise<{ data: Buffer; by: string } | null> {
+  const deadline = Date.now() + ms;
+  const jpeg = await sharp(ref.data)
+    .rotate()
+    .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 88 })
+    .toBuffer();
+  const p = prompt.trim().slice(0, 2500);
+  const g = await editViaGemini(p, aspect, jpeg, why, deadline);
+  if (g) return { data: g, by: "gemini" };
+  const o = await editViaOpenRouter(p, aspect, jpeg, why, deadline);
+  if (o) return { data: o, by: "openrouter" };
+  const k = await editViaPollinations(p, aspect, ref.url, why, deadline);
+  if (k) return { data: k, by: "pollinations" };
+  console.warn(`Umi: couldn't paint her from her photo: ${why.join(" | ")}`);
+  return null;
 }
 
 /** Save a painted picture like any upload (WebP, up to 2400px), with its alt text. */

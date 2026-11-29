@@ -16,7 +16,15 @@ import { createHash } from "node:crypto";
 import { CAITLYGEN_URL, CG_TOOLS, cgCall, cgOn, cgToolGuide, type CgTool } from "@/lib/caitlygen";
 import { importPhoto, importVideo, pollUpdates, studioUrl, takeNews } from "@/lib/umiStudio";
 import { storageMode } from "@/lib/mediaSave";
-import { canPaint, paint, paintTrouble, savePainted, type Aspect } from "@/lib/umiImage";
+import {
+  canPaint,
+  geminiEditOn,
+  paint,
+  paintFrom,
+  paintTrouble,
+  savePainted,
+  type Aspect,
+} from "@/lib/umiImage";
 import { canDraw, draw } from "@/lib/umiDraw";
 import {
   describeImage,
@@ -298,6 +306,18 @@ export async function umiCheckHelpers(): Promise<Check[]> {
   return checkHelpers();
 }
 
+/** Her photo's bytes (and public link, for services that fetch it) */
+async function refOf(url: string): Promise<{ data: Buffer; url: string | null }> {
+  if (url.startsWith("/uploads/")) {
+    const { readFile } = await import("node:fs/promises");
+    const path = await import("node:path");
+    return { data: await readFile(path.join(process.cwd(), "public", url)), url: null };
+  }
+  const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+  if (!r.ok) throw new Error("I couldn’t open that photo.");
+  return { data: Buffer.from(await r.arrayBuffer()), url };
+}
+
 /** Turn notifications on for this device (she allowed them in the browser) */
 export async function umiPushKey(): Promise<string> {
   await requireAdmin();
@@ -440,18 +460,36 @@ async function answerUmi(
       // A drawing is Claude's own; a picture is painted by an image service. A
       // drawing is never passed off as a photo: if painting fails, she's told.
       const why: string[] = [];
-      const painted = drawing
-        ? await draw(img.prompt, aspect)
-        : canPaint()
-          ? await paint(img.prompt, aspect, why, Math.max(15_000, 230_000 - (Date.now() - started)))
-          : null;
+      const budget = Math.max(15_000, 230_000 - (Date.now() - started));
+      // Her, in a new scene: from a photo she shared of herself
+      const fromId =
+        typeof (img as { from?: unknown }).from === "string" ? (img as { from: string }).from : "";
+      const ref = fromId ? await db.media.findUnique({ where: { id: fromId } }) : null;
+      if (fromId && (!ref || ref.kind !== "IMAGE")) {
+        problems.push("I couldn’t find that photo of you. Share it with me again?");
+        continue;
+      }
+      const photo = ref ? await refOf(ref.url).catch(() => null) : null;
+      if (ref && !photo) {
+        problems.push("I couldn’t open that photo of you. Share it with me again?");
+        continue;
+      }
+      const painted = photo
+        ? await paintFrom(img.prompt, aspect, photo, why, budget)
+        : drawing
+          ? await draw(img.prompt, aspect)
+          : canPaint()
+            ? await paint(img.prompt, aspect, why, budget)
+            : null;
       if (!painted) {
         problems.push(
           drawing
             ? "I couldn’t draw that just now. Ask me again in a moment."
-            : canPaint()
-              ? `I couldn’t paint it: ${paintTrouble(why)}. Ask me again in a little while.`
-              : "I can’t paint realistic pictures yet: ask your developer to switch on an image service.",
+            : ref
+              ? `I couldn’t make a new picture from your photo: ${paintTrouble(why)}.${geminiEditOn() ? "" : " For the most reliable results, your developer can switch on Gemini’s photo model (about $0.04 a picture)."}`
+              : canPaint()
+                ? `I couldn’t paint it: ${paintTrouble(why)}. Ask me again in a little while.`
+                : "I can’t paint realistic pictures yet: ask your developer to switch on an image service.",
         );
         continue;
       }

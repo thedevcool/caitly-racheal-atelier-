@@ -4,7 +4,7 @@ import { cgOn, cgToolGuide } from "./caitlygen";
 import { db } from "./db";
 import { providers } from "./umiAi";
 import { CLAUDE_MODEL, claudeOn } from "./umiClaude";
-import { freeImageModels } from "./umiImage";
+import { freeImageModels, geminiEditOn } from "./umiImage";
 
 /**
  * "Check Umi's helpers": a quick look at every service Umi relies on, with
@@ -81,6 +81,18 @@ async function pictures(): Promise<Check[]> {
         : "no free picture model right now",
     });
   }
+  // her, in new pictures (from her own photos)
+  const edit = key ? (await import("./umiImage")).freeEditModels(key) : Promise.resolve([] as string[]);
+  const editIds = await edit;
+  out.push({
+    name: "You in new pictures",
+    ok: geminiEditOn() || editIds.length > 0 ? true : null,
+    detail: geminiEditOn()
+      ? "Gemini photo model on (best likeness, about $0.04 a picture)"
+      : editIds.length
+        ? `free: ${editIds.join(", ")} (Gemini’s photo model is off)`
+        : "free options only (Pollinations Kontext); turn on Gemini’s photo model for reliable results",
+  });
   if (process.env.POLLINATIONS?.trim().toLowerCase() === "off")
     out.push({ name: "Pollinations pictures", ok: null, detail: "turned off" });
   else {
