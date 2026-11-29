@@ -320,8 +320,9 @@ export const GUIDE: GuideEntry[] = [
     steps: [
       "Yes! Ask me in the chat, like “Make a new hero picture: champagne silk in morning light”.",
       "I art-direct it in your brand’s style and paint it (this can take a minute).",
-      "You see it beside the picture it would replace. Tap Apply to use it, or ask for another. Undo puts the old one back.",
-      "I can make pictures for the hero, the commission section, the picture shown when your site is shared, and your pieces.",
+      "I put it in place and show you a snap beside the picture it replaced. Love it? Done. Not quite? Ask for another. Undo puts the old one back.",
+      "Want a graphic instead, like a pattern, a soft background or an ornament? Ask me to draw it, and I draw it myself (no lettering).",
+      "I can make pictures for the hero, the commission section, the picture shown when your site is shared, your pieces, and new pieces.",
     ],
     link: { label: "Open Words", href: "/admin/content" },
     how: [

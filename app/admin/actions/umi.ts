@@ -13,6 +13,7 @@ import { CAITLYGEN_URL, CG_TOOLS, cgCall, cgOn, cgToolGuide, type CgTool } from 
 import { importVideo, pollUpdates, studioUrl, takeNews } from "@/lib/umiStudio";
 import { storageMode } from "@/lib/mediaSave";
 import { canPaint, paint, savePainted, type Aspect } from "@/lib/umiImage";
+import { canDraw, draw } from "@/lib/umiDraw";
 import {
   describeImage,
   isImage,
@@ -241,8 +242,12 @@ export async function askUmiAction(
       const use = typeof img.use === "string" ? img.use : "";
       if (typeof img.prompt !== "string" || !/^(hero|contact|share|work:[\w-]+|new:[\w-]+)$/.test(use))
         continue;
-      if (!canPaint()) {
-        problems.push("I can’t paint pictures yet: ask your developer to switch on an image service.");
+      // A drawing (pattern, background, ornament): Claude draws it. Anything
+      // else is painted by an image service, with Claude's drawing as a stand-in
+      // when those are busy (or not switched on).
+      const drawing = (img as { draw?: unknown }).draw === true;
+      if (!canPaint() && !canDraw()) {
+        problems.push("I can’t make pictures yet: ask your developer to switch on an image service.");
         continue;
       }
       const aspect = (
@@ -252,7 +257,10 @@ export async function askUmiAction(
             ? "4:5"
             : "16:9"
       ) as Aspect;
-      const painted = await paint(img.prompt, aspect);
+      const painted =
+        (drawing ? await draw(img.prompt, aspect) : null) ??
+        (canPaint() ? await paint(img.prompt, aspect) : null) ??
+        (!drawing ? await draw(img.prompt, aspect) : null);
       if (!painted) {
         problems.push(
           "I couldn’t paint that just now (the free image service may be busy). Try again in a little while.",
