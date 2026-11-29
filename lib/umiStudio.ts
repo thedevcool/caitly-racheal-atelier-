@@ -146,6 +146,24 @@ export async function importVideo(videoId: string) {
   };
 }
 
+/**
+ * A photo the studio edited (edit_photo), brought into her media: PNG kept as
+ * it is (transparent backgrounds survive) when it's within the size limit,
+ * anything else as a high-quality WebP (which keeps transparency too).
+ */
+export async function importPhoto(resultUrl: string, alt: string) {
+  let data = await download(resultUrl, 40 * 1024 * 1024);
+  const isPng = data.subarray(0, 4).toString("latin1") === "\x89PNG";
+  if (!isPng || data.length > MAX_IMAGE_BYTES)
+    data = await sharp(data)
+      .resize({ width: 4096, height: 4096, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 90, alphaQuality: 100 })
+      .toBuffer();
+  const media = await createMediaFromBuffer(data);
+  await db.media.update({ where: { id: media.id }, data: { alt: alt.slice(0, 300) } });
+  return { id: media.id, src: media.url, alt };
+}
+
 /** News she hasn't seen yet (newest last), marked as seen */
 export async function takeNews() {
   const news = await db.umiNotice.findMany({

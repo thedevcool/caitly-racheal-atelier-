@@ -13,7 +13,7 @@ import { notify, publicKey, validSubscription } from "@/lib/umiPush";
 import type { Source } from "@/lib/umiClaude";
 import { createHash } from "node:crypto";
 import { CAITLYGEN_URL, CG_TOOLS, cgCall, cgOn, cgToolGuide, type CgTool } from "@/lib/caitlygen";
-import { importVideo, pollUpdates, studioUrl, takeNews } from "@/lib/umiStudio";
+import { importPhoto, importVideo, pollUpdates, studioUrl, takeNews } from "@/lib/umiStudio";
 import { storageMode } from "@/lib/mediaSave";
 import { canPaint, paint, savePainted, type Aspect } from "@/lib/umiImage";
 import { canDraw, draw } from "@/lib/umiDraw";
@@ -61,13 +61,98 @@ export type StudioLink = {
   did: "draft" | "updated" | "read" | "added";
 };
 
+const photoOps = (v: unknown) =>
+  (Array.isArray(v) ? v : []).filter(
+    (o) => o === "remove_background" || o === "upscale" || o === "restore_faces",
+  );
+
+/**
+ * The studio's photo tools: background removal, upscaling, face restoration.
+ * Starts (or checks) a job, waits for it while there's time, and brings the
+ * result into her media, shown before → after in the chat.
+ */
+async function photoJob(
+  call: { tool: string; args: Record<string, unknown> },
+  pictures: Picture[],
+  deadline: number,
+): Promise<unknown> {
+  const args = call.args ?? {};
+  try {
+    let data: unknown;
+    let original = "";
+    if (call.tool === "edit_photo") {
+      const image = args.image as { url?: unknown } | undefined;
+      original = typeof image?.url === "string" ? image.url : "";
+      if (!/^https:\/\//.test(original))
+        return { tool: call.tool, error: "Which photo? Use the link of a file she shared." };
+      const ops = photoOps(args.ops);
+      if (!ops.length)
+        return { tool: call.tool, error: "Say what to do: remove_background, upscale or restore_faces." };
+      ({ data } = await cgCall("edit_photo", {
+        ...args,
+        image: { url: original },
+        ops,
+        idempotency_key: createHash("sha256")
+          .update(`${original}|${ops.join(",")}|${String(args.scale ?? "")}|${String(args.background ?? "")}`)
+          .digest("hex")
+          .slice(0, 40),
+      }));
+    } else {
+      ({ data } = await cgCall("get_photo_job", { job_id: String(args.job_id ?? "") }));
+    }
+    // still working: check back every few seconds while there's time
+    let job = (data ?? {}) as {
+      job_id?: unknown;
+      status?: unknown;
+      result_url?: unknown;
+      ops_applied?: unknown;
+      error?: unknown;
+    };
+    while (job.status === "working" && typeof job.job_id === "string" && Date.now() + 5000 < deadline) {
+      await new Promise((r) => setTimeout(r, 4000));
+      job = (await cgCall("get_photo_job", { job_id: job.job_id })).data as typeof job;
+    }
+    if (job.status === "done" && typeof job.result_url === "string") {
+      const ops = photoOps(job.ops_applied);
+      const alt = `Edited photo (${ops.map((o) => o.replace("_", " ")).join(", ") || "edited"})`;
+      const pic = await importPhoto(job.result_url, alt);
+      pictures.push({ ...pic, ...(original ? { was: original } : {}) });
+      return {
+        tool: call.tool,
+        ok: true,
+        saved_media: pic.id,
+        note: "Shown to her before → after, and saved in her media.",
+      };
+    }
+    if (job.status === "working")
+      return {
+        tool: call.tool,
+        still_working: true,
+        job_id: job.job_id,
+        note: "Tell her it's still working, and to ask you to check in a minute.",
+      };
+    return {
+      tool: call.tool,
+      error: typeof job.error === "string" ? job.error : "The studio couldn’t edit that photo.",
+    };
+  } catch (e) {
+    return {
+      tool: call.tool,
+      error: e instanceof Error ? e.message : "The studio couldn’t edit that photo.",
+    };
+  }
+}
+
 /** One CaitlyGen call Umi asked for: run it, note what it did, and return its result for the AI */
 async function runStudio(
   call: { tool: string; args: Record<string, unknown> },
   links: StudioLink[],
   changes: unknown[],
+  pictures: Picture[] = [],
+  deadline = Date.now() + 120_000,
 ): Promise<unknown> {
   const args = call.args ?? {};
+  if (call.tool === "edit_photo" || call.tool === "get_photo_job") return photoJob(call, pictures, deadline);
   const id = typeof args.video_id === "string" ? args.video_id.slice(0, 80) : "";
   try {
     if (call.tool === "add_to_portfolio") {
@@ -273,10 +358,12 @@ async function answerUmi(
   // Umi used the studio: run those calls, show it the results, and let it answer (3 rounds at most)
   const studio: StudioLink[] = [];
   const studioChanges: unknown[] = [];
+  const studioPictures: Picture[] = [];
   let convo = turns;
   for (let round = 0; tools && rotated?.studio?.length && round < 3; round++) {
     const results = [];
-    for (const call of rotated.studio) results.push(await runStudio(call, studio, studioChanges));
+    for (const call of rotated.studio)
+      results.push(await runStudio(call, studio, studioChanges, studioPictures, started + 200_000));
     convo = [
       ...convo,
       { from: "umi", text: rotated.text },
@@ -307,7 +394,7 @@ async function answerUmi(
       }
     }
     // pictures Umi art-directed: paint, save, and offer each one to Apply
-    const pictures: Picture[] = [];
+    const pictures: Picture[] = [...studioPictures];
     for (const raw of out.images) {
       const img = raw as { use?: unknown; prompt?: unknown; alt?: unknown; aspect?: unknown };
       const use = typeof img.use === "string" ? img.use : "";

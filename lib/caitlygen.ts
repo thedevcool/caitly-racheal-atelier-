@@ -35,6 +35,9 @@ export const CG_TOOLS = [
   "get_updates",
   "get_portfolio_summary",
   "get_playbook",
+  // photo tools (v1.1): background removal, upscaling, faces; used once the studio lists them
+  "edit_photo",
+  "get_photo_job",
 ] as const;
 export type CgTool = (typeof CG_TOOLS)[number];
 
