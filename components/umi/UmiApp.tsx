@@ -43,7 +43,8 @@ export function UmiApp({
   // On wide screens the history is always shown beside the chat
   const [wide, setWide] = useState(false);
   useEffect(() => {
-    const mq = matchMedia("(min-width: 801px)");
+    // the same test as app/admin/chat/chat.css: a computer, not a phone or tablet
+    const mq = matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)");
     const on = () => setWide(mq.matches);
     on();
     mq.addEventListener("change", on);
@@ -71,6 +72,14 @@ export function UmiApp({
     listUmiChats()
       .then(setChats)
       .catch(() => {});
+
+  // Keep the app on her phone (public/umi-sw.js), and bring the chat list up
+  // to date (the screen may have opened from the phone's saved copy)
+  useEffect(() => {
+    if ("serviceWorker" in navigator)
+      navigator.serviceWorker.register("/umi-sw.js", { scope: "/admin/" }).catch(() => {});
+    if (navigator.onLine) void refresh();
+  }, []);
 
   return (
     <div className="ua">
@@ -152,9 +161,9 @@ export function UmiApp({
       {/* Chat history */}
       <div className={`ua-drawer${drawer ? " is-open" : ""}`} aria-hidden={!shown} inert={!shown}>
         <div className="ua-drawer-top">
-          <a className="ua-new" href="/admin/chat">
+          <Link className="ua-new" href="/admin/chat" onClick={() => setDrawer(false)}>
             + New chat
-          </a>
+          </Link>
           <button
             type="button"
             className="ua-icon"
@@ -172,10 +181,14 @@ export function UmiApp({
             <ul className="ua-chats">
               {chats.map((c) => (
                 <li key={c.id} className={c.id === current ? "is-current" : undefined}>
-                  <a href={`/admin/chat?c=${c.id}`} aria-current={c.id === current ? "page" : undefined}>
+                  <Link
+                    href={`/admin/chat?c=${c.id}`}
+                    aria-current={c.id === current ? "page" : undefined}
+                    onClick={() => setDrawer(false)}
+                  >
                     <span>{c.title}</span>
                     <time dateTime={c.updatedAt}>{when.format(new Date(c.updatedAt))}</time>
-                  </a>
+                  </Link>
                   <button
                     type="button"
                     className="ua-del"

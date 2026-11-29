@@ -247,9 +247,25 @@ export default function GuideChat({
             }
           : {}),
       }));
+    if (!navigator.onLine) {
+      setMsgs((m) => [
+        ...m,
+        mine,
+        {
+          id: n.current++,
+          from: "umi",
+          text: "You’re offline right now, so I can’t think with my AI helpers. I’ll be right here when you’re back online. 🌸",
+        },
+      ]);
+      return null;
+    }
     setMsgs((m) => [...m, mine]);
     setTyping(true);
-    const reply = await askUmiAction(history, { voice: o.voice, auto: o.auto }).catch(() => null);
+    const reply = await askUmiAction(history, { voice: o.voice, auto: o.auto }).catch((e: unknown) => {
+      // the app opened from the phone's copy of an older version: load the new one
+      if (/Server Action/i.test(String(e))) location.reload();
+      return null;
+    });
     setTyping(false);
     if (!reply) {
       // the AI couldn't answer just now: fall back to the guidebook

@@ -933,7 +933,8 @@
 }
 
 /* What Umi did in CaitlyGen: a link to open it there */
-.sg-studio {
+.sg .sg-studio {
+  /* .sg: beats the admin's own link colour */
   display: flex;
   align-items: center;
   gap: 10px;
