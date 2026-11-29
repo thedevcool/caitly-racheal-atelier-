@@ -177,7 +177,7 @@ export const TOUR: TourStep[] = [
   },
   {
     id: "korean",
-    target: [".a-ko"],
+    target: [".a-kofield"],
     optional: true,
     title: "Korean writes itself",
     text: "Just write the English and I’ll put it into Korean for you, right beside it. Prefer to write the Korean yourself? Tap “Type the Korean myself”.",
@@ -251,7 +251,15 @@ const KEY = "atelier-tour";
 const DONE = "atelier-tour-done";
 export const TOUR_EVENT = "atelier-tour";
 
-export type TourState = { i: number; paths: Record<number, string>; min?: boolean };
+/** `t`: a guidebook entry's "Show me how" walkthrough (lib/guide.ts); none means the full tour. */
+export type TourState = {
+  i: number;
+  paths: Record<number, string>;
+  min?: boolean;
+  t?: string;
+  /** when it started: a new start restarts the tour even if one is showing */
+  s?: number;
+};
 
 export function readTour(): TourState | null {
   try {
@@ -270,8 +278,14 @@ export function writeTour(s: TourState | null) {
   dispatchEvent(new Event(TOUR_EVENT));
 }
 
-export function startTour() {
-  writeTour({ i: 0, paths: {} });
+/** Start the full tour, or one guidebook entry's "Show me how" walkthrough. */
+export function startTour(guideId?: string) {
+  writeTour({ i: 0, paths: {}, s: Date.now(), ...(guideId ? { t: guideId } : {}) });
+}
+
+/** Stop a "Show me how" walkthrough (the full tour's done-flag is left alone). */
+export function stopTour() {
+  writeTour(null);
 }
 
 export function endTour() {

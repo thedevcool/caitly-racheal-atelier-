@@ -1,20 +1,63 @@
+import type { TourStep } from "./tour";
+
 /**
  * Umi's guidebook: short answers to "how do I…" for the owner, shown in the
- * admin's guide chat (the bulb). Matching is simple and local: the question's
- * words are compared with each entry's keywords (a "~" marks a weak, generic
- * keyword that counts less). No AI, nothing leaves the page.
+ * admin's guide chat (the bulb). Every answer can:
+ * - "Take me there": open the right admin screen (`link`), and
+ * - "Show me how": Umi walks her through that one task on the real screen
+ *   with the spotlight (`how`, the same step format as the main tour).
+ * Matching typed questions is simple and local: the question's words are
+ * compared with each entry's keywords (a "~" marks a weak, generic keyword
+ * that counts less). No AI, nothing leaves the page.
  */
 export type GuideEntry = {
   id: string;
+  cat: GuideCat;
   q: string;
   keys: string[];
   steps: string[];
   link?: { label: string; href: string };
+  how?: TourStep[];
 };
 
+export const CATS = [
+  { id: "work", label: "Your work" },
+  { id: "words", label: "Words" },
+  { id: "rooms", label: "Rooms" },
+  { id: "prices", label: "Prices" },
+  { id: "clients", label: "Testimonials" },
+  { id: "enquiries", label: "Enquiries" },
+  { id: "settings", label: "Settings" },
+  { id: "help", label: "Help" },
+] as const;
+export type GuideCat = (typeof CATS)[number]["id"];
+
+/* Selectors Umi points at (kept here so the walkthroughs read clearly) */
+const field = (name: string) => `.a-field:has([name='${name}'])`;
+const toggle = (name: string) => `.a-toggle:has([name='${name}'])`;
+const set = (name: string) => `.a-fieldset:has([name='${name}'])`;
+const media = (name: string) => `.a-media:has([name='${name}Id'])`;
+const SAVE = ".a-savebar";
+const savedStep = (text = "Tap Save changes and it’s live on your site straight away."): TourStep => ({
+  id: "save",
+  target: [SAVE],
+  title: "Then save",
+  text,
+});
+const openPiece: TourStep = {
+  id: "open",
+  path: "/admin/work",
+  target: [".a-row-link", ".a-main .a-panel"],
+  title: "Pick the piece",
+  text: "Tap any piece to open it. (I’ll open the first one if you tap Next.)",
+};
+const inPiece = (step: Omit<TourStep, "via">): TourStep => ({ via: ".a-row-link", ...step });
+
 export const GUIDE: GuideEntry[] = [
+  // ---------- Your work ----------
   {
     id: "add-work",
+    cat: "work",
     q: "How do I add new work?",
     keys: ["~add", "~new", "~work", "~piece", "~upload", "portfolio", "~post"],
     steps: [
@@ -24,9 +67,40 @@ export const GUIDE: GuideEntry[] = [
       "Fill in the title and category, then tap Save changes.",
     ],
     link: { label: "Add new work", href: "/admin/work/new" },
+    how: [
+      {
+        id: "start",
+        path: "/admin/work",
+        target: [".a-head .a-btn"],
+        tap: ".a-head .a-btn",
+        title: "Add new work",
+        text: "Everything starts here. Tap Add new work.",
+      },
+      {
+        id: "room",
+        path: "/admin/work/new",
+        target: [field("roomId")],
+        title: "Choose its room",
+        text: "Which service is it? The Screening Room for reels, the Shopfront for Etsy designs, and so on.",
+      },
+      {
+        id: "file",
+        target: [".a-media"],
+        title: "Upload it",
+        text: "Tap to choose a photo or video from your phone, then write one sentence of alt text describing it.",
+      },
+      {
+        id: "details",
+        target: [field("title")],
+        title: "Name it",
+        text: "Give it a title and a category (like UGC or Printable). The category makes the filter buttons.",
+      },
+      savedStep(),
+    ],
   },
   {
     id: "replace",
+    cat: "work",
     q: "How do I replace the sample art?",
     keys: ["replace", "sample", "placeholder", "swap", "change picture", "change image", "own work"],
     steps: [
@@ -36,9 +110,33 @@ export const GUIDE: GuideEntry[] = [
       "Tap Save changes. It leaves your to-do list.",
     ],
     link: { label: "Open the dashboard", href: "/admin" },
+    how: [
+      {
+        id: "list",
+        path: "/admin",
+        target: [".a-checklist", ".a-cards"],
+        title: "Your to-do list",
+        text: "Every piece still showing sample art is listed here. Tap Replace on one.",
+      },
+      {
+        id: "media",
+        via: ".a-checklist .a-btn",
+        target: [".a-media"],
+        title: "Swap the picture",
+        text: "Tap Replace, choose your own photo or video, and update the alt text to describe it.",
+      },
+      {
+        id: "title",
+        target: [field("title")],
+        title: "Rename it",
+        text: "Give it your own title and category.",
+      },
+      savedStep("Tap Save changes. The piece leaves your to-do list and your work is live."),
+    ],
   },
   {
     id: "video",
+    cat: "work",
     q: "How do I upload a video (like a UGC reel)?",
     keys: ["video", "reel", "ugc", "mp4", "poster", "tiktok video", "lumiere"],
     steps: [
@@ -48,9 +146,32 @@ export const GUIDE: GuideEntry[] = [
       "Add the hook (its first line) as the caption, then Save changes.",
     ],
     link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      openPiece,
+      inPiece({
+        id: "media",
+        target: [".a-media"],
+        title: "Choose the video",
+        text: "Tap Replace and pick your MP4 (up to 80 MB). Vertical 9:16 looks best in the phones.",
+      }),
+      {
+        id: "poster",
+        target: [".a-poster", ".a-media"],
+        title: "Pick a poster",
+        text: "Once it’s uploaded, play it to a lovely moment, pause, and tap Use the current frame. That still shows before it plays.",
+      },
+      {
+        id: "hook",
+        target: [field("hook")],
+        title: "Add the hook",
+        text: "The ad’s first line, like “I stopped using foundation.” It’s shown as the reel’s caption.",
+      },
+      savedStep(),
+    ],
   },
   {
     id: "order",
+    cat: "work",
     q: "How do I change the order of things?",
     keys: ["order", "reorder", "~move", "~first", "drag", "arrange", "sort"],
     steps: [
@@ -58,9 +179,26 @@ export const GUIDE: GuideEntry[] = [
       "Or tap the ↑ ↓ arrows if dragging is fiddly.",
       "The order there is the order on your site.",
     ],
+    link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      {
+        id: "handle",
+        path: "/admin/work",
+        target: [".a-handle", ".a-sortable"],
+        title: "Press and drag",
+        text: "Hold this handle and drag the piece up or down. It saves by itself.",
+      },
+      {
+        id: "list",
+        target: [".a-sortable", ".a-main .a-panel"],
+        title: "Or use the arrows",
+        text: "The ↑ ↓ arrows move a piece one place at a time. The order here is the order on your site.",
+      },
+    ],
   },
   {
     id: "home",
+    cat: "work",
     q: "How do I choose what shows on the home page?",
     keys: ["home page", "homepage", "featured", "phones", "frames", "~front"],
     steps: [
@@ -68,19 +206,150 @@ export const GUIDE: GuideEntry[] = [
       "Under “Where it shows”, turn on Show on the home page.",
       "The first three of these in each room appear in the phones, frames or browser.",
     ],
-  },
-  {
-    id: "hide",
-    q: "Can I hide something without deleting it?",
-    keys: ["hide", "unpublish", "~remove", "delete", "invisible", "take down"],
-    steps: [
-      "Yes. Pieces, rooms, packages and testimonials each have a show/hide switch.",
-      "Turn it off and Save. It disappears from the site but stays in your admin.",
-      "Delete is at the bottom of each item, and always asks first.",
+    link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      openPiece,
+      inPiece({
+        id: "featured",
+        target: [toggle("featured")],
+        title: "Show on the home page",
+        text: "Turn this on. The first three pieces with it on in each room play in the phones, hang in the frames, or fill the browser.",
+      }),
+      savedStep(),
     ],
   },
   {
+    id: "case-study",
+    cat: "work",
+    q: "How do I give a piece its own page?",
+    keys: ["case study", "own page", "page for", "story", "write up"],
+    steps: [
+      "Open the piece in Work.",
+      "Write its story in Description.",
+      "Under “Where it shows”, turn on Give it a case-study page, then Save changes.",
+    ],
+    link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      openPiece,
+      inPiece({
+        id: "desc",
+        target: [field("description")],
+        title: "Tell its story",
+        text: "Write a few lines about the brief, what you made and how it did.",
+      }),
+      {
+        id: "toggle",
+        target: [toggle("showCaseStudy")],
+        title: "Give it a page",
+        text: "Turn this on, and the piece gets a page of its own on your site.",
+      },
+      savedStep(),
+    ],
+  },
+  {
+    id: "piece-link",
+    cat: "work",
+    q: "How do I link a piece to Etsy or a website?",
+    keys: ["link", "etsy listing", "url", "website link", "shop link", "buy"],
+    steps: [
+      "Open the piece in Work.",
+      "Paste the full address (starting with https://) into Link.",
+      "Tap Save changes. Visitors see it when they open the piece.",
+    ],
+    link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      openPiece,
+      inPiece({
+        id: "url",
+        target: [field("externalUrl")],
+        title: "Paste the link",
+        text: "The Etsy listing, the live website, the brand’s page: the full address, starting with https://.",
+      }),
+      {
+        id: "client",
+        target: [field("client")],
+        title: "Name the client (optional)",
+        text: "Only if they’re happy to be named.",
+      },
+      savedStep(),
+    ],
+  },
+  {
+    id: "studio",
+    cat: "work",
+    q: "How do I change the Studio’s little website?",
+    keys: ["browser", "mockup", "studio window", "tour cards", "travel site"],
+    steps: [
+      "Open your first Studio piece in Work.",
+      "Open “Studio browser mockup” near the bottom.",
+      "Edit the menu line and the three cards, then Save changes.",
+    ],
+    link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      {
+        id: "open",
+        path: "/admin/work",
+        target: ["[data-room='studio'] .a-row-link", ".a-main .a-panel"],
+        title: "Open a Studio piece",
+        text: "Find The Studio in the list and tap its first piece.",
+      },
+      {
+        id: "mockup",
+        via: "[data-room='studio'] .a-row-link",
+        target: [".a-details"],
+        title: "The browser window",
+        text: "Open “Studio browser mockup”: the menu line and three cards shown inside the little website on your home page.",
+      },
+      savedStep(),
+    ],
+  },
+  {
+    id: "hide",
+    cat: "work",
+    q: "Can I hide something without deleting it?",
+    keys: ["hide", "unpublish", "~remove", "invisible", "take down"],
+    steps: [
+      "Yes. Pieces, rooms, packages and testimonials each have a show/hide switch.",
+      "Turn it off and Save. It disappears from the site but stays in your admin.",
+    ],
+    link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      openPiece,
+      inPiece({
+        id: "visible",
+        target: [toggle("visible")],
+        title: "Show on the site",
+        text: "Turn this off to hide the piece. It stays safe here, ready to show again any time.",
+      }),
+      savedStep(),
+    ],
+  },
+  {
+    id: "delete",
+    cat: "work",
+    q: "How do I delete a piece?",
+    keys: ["delete", "remove for good", "get rid", "trash", "bin"],
+    steps: [
+      "Open the piece in Work.",
+      "Scroll to the very bottom and tap Delete this piece.",
+      "It asks first, and it can’t be undone. (To just hide it, turn off Show on the site.)",
+    ],
+    link: { label: "Go to Work", href: "/admin/work" },
+    how: [
+      openPiece,
+      inPiece({
+        id: "danger",
+        target: [".a-danger-zone"],
+        title: "Delete this piece",
+        text: "At the very bottom. It asks you first, and it can’t be undone. To keep it but hide it, turn off Show on the site instead.",
+      }),
+    ],
+  },
+
+  // ---------- Words ----------
+  {
     id: "words",
+    cat: "words",
     q: "How do I change the words on my site?",
     keys: [
       "words",
@@ -94,6 +363,7 @@ export const GUIDE: GuideEntry[] = [
       "italic",
       "gold",
       "stars",
+      "statement",
     ],
     steps: [
       "Go to Words. Every sentence on the home page is there, top to bottom.",
@@ -101,9 +371,87 @@ export const GUIDE: GuideEntry[] = [
       "Tap Preview to check, then Save changes.",
     ],
     link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "headline",
+        path: "/admin/content",
+        target: [field("heroHeadline")],
+        title: "Your headline",
+        text: "Change it here. Put stars around a word, like *life*, to make it gold italic.",
+      },
+      {
+        id: "statement",
+        target: [field("statement")],
+        title: "Every sentence is here",
+        text: "Scroll down: the statement, the commission section and the footer are all on this page.",
+      },
+      {
+        id: "save",
+        target: [SAVE],
+        title: "Preview, then save",
+        text: "Preview shows your changes privately first. Save changes puts them live.",
+      },
+    ],
+  },
+  {
+    id: "buttons",
+    cat: "words",
+    q: "How do I change the button labels?",
+    keys: ["button", "buttons", "label", "call to action", "cta", "commission a piece"],
+    steps: [
+      "Go to Words.",
+      "The two welcome buttons are under Hero; the form’s button is under Commission.",
+      "Each room’s own button is in Rooms. Save changes when you’re done.",
+    ],
+    link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "hero",
+        path: "/admin/content",
+        target: [field("heroCtaPrimary")],
+        title: "The welcome buttons",
+        text: "These two labels sit under your headline. Keep them short.",
+      },
+      {
+        id: "contact",
+        target: [field("contactButton")],
+        title: "The form’s button",
+        text: "The button clients press to send their brief.",
+      },
+      savedStep(),
+    ],
+  },
+  {
+    id: "hero-picture",
+    cat: "words",
+    q: "How do I change the big picture at the top?",
+    keys: ["hero image", "big picture", "top picture", "silk", "background", "banner"],
+    steps: [
+      "Go to Words.",
+      "Under Hero, tap Replace on the picture and choose yours (a wide, calm image works best).",
+      "Update the alt text, then Save changes.",
+    ],
+    link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "hero",
+        path: "/admin/content",
+        target: [media("heroImage")],
+        title: "The welcome picture",
+        text: "Tap Replace and choose a wide, calm image. Your words sit on top of it, so softer pictures read best.",
+      },
+      {
+        id: "contact",
+        target: [media("contactImage")],
+        title: "The form’s picture",
+        text: "The picture behind your commission form changes the same way.",
+      },
+      savedStep(),
+    ],
   },
   {
     id: "preview",
+    cat: "words",
     q: "Can I see changes before they go live?",
     keys: ["preview", "~check", "~before", "see changes", "~test"],
     steps: [
@@ -111,20 +459,20 @@ export const GUIDE: GuideEntry[] = [
       "Your site opens in a new tab with a gold bar: only you see it.",
       "Happy? Go back and tap Save changes.",
     ],
-  },
-  {
-    id: "captions",
-    q: "How do I change the “building” captions?",
-    keys: ["caption", "assembling", "building", "rebranding", "animation", "scatter"],
-    steps: [
-      "Go to Words and find “The page assembling itself”.",
-      "Edit the line shown while it builds, and the one when it’s done.",
-      "Keep them short so they fit on a phone. Save changes.",
-    ],
     link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "preview",
+        path: "/admin/content",
+        target: [SAVE],
+        title: "Preview",
+        text: "After a change, tap Preview: your site opens in a new tab with your changes, just for you.",
+      },
+    ],
   },
   {
     id: "korean",
+    cat: "words",
     q: "How do I write the Korean lines?",
     keys: ["korean", "hangul", "translate", "translation", "language", "korea"],
     steps: [
@@ -134,9 +482,138 @@ export const GUIDE: GuideEntry[] = [
       "Prefer your own Korean? Tap “Type the Korean myself”.",
     ],
     link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "line",
+        path: "/admin/content",
+        target: [".a-kofield"],
+        title: "Write the English",
+        text: "Type the English here and the Korean appears beside it, ready to save.",
+      },
+      {
+        id: "manual",
+        target: [".a-kofield .a-ko-switch"],
+        title: "Or write it yourself",
+        text: "Tap “Type the Korean myself” whenever you’d like your own words.",
+      },
+      savedStep(),
+    ],
   },
   {
+    id: "captions",
+    cat: "words",
+    q: "How do I change the “building” captions?",
+    keys: ["caption", "assembling", "building", "rebranding", "animation", "scatter"],
+    steps: [
+      "Go to Words and find “The page assembling itself”.",
+      "Edit the line shown while it builds, and the one when it’s done.",
+      "Keep them short so they fit on a phone. Save changes.",
+    ],
+    link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "captions",
+        path: "/admin/content",
+        target: [set("assembleWorking")],
+        title: "The building captions",
+        text: "The first shows while a page builds itself; the second when it’s done. Keep them short.",
+      },
+      savedStep(),
+    ],
+  },
+  {
+    id: "footer",
+    cat: "words",
+    q: "How do I change the footer and small print?",
+    keys: ["footer", "small print", "bottom", "tagline", "copyright"],
+    steps: [
+      "Go to Words and scroll to Footer.",
+      "Change the tagline, and clear the small print once all sample art is replaced.",
+      "Tap Save changes.",
+    ],
+    link: { label: "Open Words", href: "/admin/content" },
+    how: [
+      {
+        id: "tagline",
+        path: "/admin/content",
+        target: [set("footerTagline")],
+        title: "The footer",
+        text: "Your tagline and the small print under it. Clear the small print once your own work has replaced the samples.",
+      },
+      savedStep(),
+    ],
+  },
+
+  // ---------- Rooms ----------
+  {
+    id: "room",
+    cat: "rooms",
+    q: "How do I edit a room?",
+    keys: ["room", "rooms", "service", "chips", "tags", "screening", "shopfront", "studio", "library"],
+    steps: [
+      "Go to Rooms and tap the room.",
+      "Edit its headline, description, chips (comma separated) and button.",
+      "Tap Save changes.",
+    ],
+    link: { label: "Open Rooms", href: "/admin/rooms" },
+    how: [
+      {
+        id: "list",
+        path: "/admin/rooms",
+        target: [".a-row-link", ".a-main .a-panel"],
+        title: "Pick a room",
+        text: "Tap a room to edit it. (Drag the handles to change their order on the home page.)",
+      },
+      {
+        id: "headline",
+        via: ".a-row-link",
+        target: [field("headline")],
+        title: "Its headline",
+        text: "Stars work here too, for a gold italic word.",
+      },
+      {
+        id: "chips",
+        target: [field("chips")],
+        title: "Its chips",
+        text: "The little tags under the description. Separate them with commas.",
+      },
+      savedStep(),
+    ],
+  },
+  {
+    id: "hide-room",
+    cat: "rooms",
+    q: "Can I hide a whole room?",
+    keys: ["hide room", "hide a room", "remove room", "service off", "pause service"],
+    steps: [
+      "Go to Rooms and tap the room.",
+      "Turn off “Show this room on the site” at the bottom, then Save changes.",
+      "At least one room always stays on.",
+    ],
+    link: { label: "Open Rooms", href: "/admin/rooms" },
+    how: [
+      {
+        id: "list",
+        path: "/admin/rooms",
+        target: [".a-row-link", ".a-main .a-panel"],
+        title: "Pick the room",
+        text: "Tap the room you’d like to rest for a while.",
+      },
+      {
+        id: "visible",
+        via: ".a-row-link",
+        target: [toggle("visible")],
+        title: "Show this room on the site",
+        text: "Turn it off and the room, its menu item and its form option disappear. Everything stays here for later.",
+      },
+      savedStep(),
+    ],
+  },
+
+  // ---------- Prices ----------
+  {
     id: "prices",
+    cat: "prices",
     q: "How do I set my prices?",
     keys: ["price", "prices", "package", "packages", "cost", "rate", "pricing", "publish"],
     steps: [
@@ -146,32 +623,193 @@ export const GUIDE: GuideEntry[] = [
       "Turn on Published and tap Save package.",
     ],
     link: { label: "Open Packages", href: "/admin/packages" },
+    how: [
+      {
+        id: "edit",
+        path: "/admin/packages",
+        target: [".a-row-stack .a-btn.ghost", ".a-main .a-panel"],
+        tap: ".a-row-stack .a-btn.ghost",
+        title: "Tap Edit",
+        text: "Each package starts as a hidden draft. Tap Edit on one.",
+      },
+      {
+        id: "price",
+        target: [`.a-editing ${field("priceFrom")}`],
+        title: "Your price",
+        text: "Write it as you’d say it: “From $250” or “From ₦150,000”.",
+      },
+      {
+        id: "items",
+        target: [`.a-editing ${field("items")}`],
+        title: "What’s included",
+        text: "One item per line.",
+      },
+      {
+        id: "publish",
+        target: [`.a-editing ${toggle("visible")}`],
+        title: "Publish it",
+        text: "Turn on Published, then tap Save package. It appears on your site straight away.",
+      },
+    ],
   },
   {
+    id: "add-package",
+    cat: "prices",
+    q: "How do I add a new package?",
+    keys: ["new package", "add package", "another package", "offer", "bundle"],
+    steps: [
+      "Go to Packages and tap Add a package at the bottom.",
+      "Name it, choose its room, write the price and what’s included.",
+      "Turn on Published and tap Add package.",
+    ],
+    link: { label: "Open Packages", href: "/admin/packages" },
+    how: [
+      {
+        id: "add",
+        path: "/admin/packages",
+        target: [".a-add .a-btn"],
+        tap: ".a-add .a-btn",
+        title: "Add a package",
+        text: "Tap Add a package.",
+      },
+      {
+        id: "form",
+        target: [".a-add form"],
+        title: "Fill it in",
+        text: "Its name, room, price (“From $250”) and what’s included, one per line. Turn on Published, then Add package.",
+      },
+    ],
+  },
+
+  // ---------- Testimonials ----------
+  {
     id: "testimonial",
+    cat: "clients",
     q: "How do I add a testimonial?",
     keys: ["testimonial", "review", "quote", "feedback", "client words"],
     steps: [
-      "Go to Testimonials and fill in “Add a testimonial”.",
+      "Go to Testimonials and tap Add a testimonial.",
       "Paste their words, their name and (optionally) their business.",
       "Confirm it’s real and shared with permission, then Add testimonial.",
     ],
     link: { label: "Open Testimonials", href: "/admin/testimonials" },
+    how: [
+      {
+        id: "add",
+        path: "/admin/testimonials",
+        target: [".a-add .a-btn"],
+        tap: ".a-add .a-btn",
+        title: "Add a testimonial",
+        text: "Tap Add a testimonial.",
+      },
+      {
+        id: "quote",
+        target: [`.a-add ${field("quote")}`],
+        title: "Their words",
+        text: "Paste what they said (no quotation marks needed), then their name and business.",
+      },
+      {
+        id: "confirm",
+        target: [`.a-add ${toggle("confirm")}`],
+        title: "Real words only",
+        text: "Confirm it’s real and shared with their permission, then tap Add testimonial.",
+      },
+    ],
   },
+
+  // ---------- Enquiries ----------
   {
     id: "enquiries",
+    cat: "enquiries",
     q: "How do I reply to an enquiry?",
-    keys: ["enquiry", "enquiries", "brief", "reply", "client message", "inbox", "lead", "csv", "spreadsheet"],
+    keys: ["enquiry", "enquiries", "brief", "reply", "client message", "inbox", "lead"],
     steps: [
       "Easiest: press Reply on the email you received. It goes straight to the client.",
       "Or open it in Enquiries and tap Reply by email.",
       "Then tap Mark as replied. Archive tidies it away.",
-      "Download CSV gives you a spreadsheet of them all.",
     ],
     link: { label: "Open Enquiries", href: "/admin/enquiries" },
+    how: [
+      {
+        id: "list",
+        path: "/admin/enquiries",
+        target: [".a-inbox", ".a-main"],
+        title: "Your briefs",
+        text: "Newest first; new ones have a gold edge. Tap one to open it.",
+      },
+      {
+        id: "reply",
+        via: ".a-inbox a",
+        target: [".a-quick .a-btn.primary", ".a-quick"],
+        title: "Reply by email",
+        text: "Opens your email app with their address, a greeting and their brief filled in.",
+      },
+      {
+        id: "status",
+        target: [".a-quick"],
+        title: "Keep it tidy",
+        text: "Tap Mark as replied once you’ve answered. Archive tidies it away (you can move it back).",
+      },
+    ],
   },
   {
+    id: "csv",
+    cat: "enquiries",
+    q: "Can I download my enquiries as a spreadsheet?",
+    keys: ["csv", "spreadsheet", "excel", "export", "download", "sheets"],
+    steps: [
+      "Go to Enquiries.",
+      "Tap Download CSV. It opens in Excel, Numbers or Google Sheets.",
+      "Choose a tab first (like Replied) to download just those.",
+    ],
+    link: { label: "Open Enquiries", href: "/admin/enquiries" },
+    how: [
+      {
+        id: "tabs",
+        path: "/admin/enquiries",
+        target: [".a-tabs"],
+        title: "Choose which",
+        text: "All, New, Read, Replied or Archived. The download follows the tab you’re on.",
+      },
+      {
+        id: "csv",
+        target: [".a-head .a-btn"],
+        title: "Download CSV",
+        text: "A spreadsheet of them, ready for Excel, Numbers or Google Sheets.",
+      },
+    ],
+  },
+  {
+    id: "find",
+    cat: "enquiries",
+    q: "How do I find an old enquiry?",
+    keys: ["find", "search", "old enquiry", "look for", "archived"],
+    steps: [
+      "Go to Enquiries and type a name, email or word from their message into Search.",
+      "Archived ones are under the Archived tab.",
+    ],
+    link: { label: "Open Enquiries", href: "/admin/enquiries" },
+    how: [
+      {
+        id: "search",
+        path: "/admin/enquiries",
+        target: [".a-search"],
+        title: "Search",
+        text: "A name, an email, or any word from their message.",
+      },
+      {
+        id: "tabs",
+        target: [".a-tabs"],
+        title: "Archived ones",
+        text: "Tidied-away enquiries live under Archived.",
+      },
+    ],
+  },
+
+  // ---------- Settings ----------
+  {
     id: "email",
+    cat: "settings",
     q: "Enquiry emails aren’t reaching me",
     keys: ["email", "not receiving", "notification", "gmail", "app password", "test email", "~inbox"],
     steps: [
@@ -180,41 +818,136 @@ export const GUIDE: GuideEntry[] = [
       "In Settings, tap Send test email. If the login is refused, the Gmail app password needs redoing.",
     ],
     link: { label: "Open Settings", href: "/admin/settings" },
+    how: [
+      {
+        id: "notify",
+        path: "/admin/settings",
+        target: [field("notifyEmail")],
+        title: "Where they go",
+        text: "Empty means your Gmail. Type another address to send them there instead.",
+      },
+      {
+        id: "test",
+        target: [".a-panel:has(#test-email)"],
+        title: "Send a test",
+        text: "Tap Send test email. If it arrives, briefs reach you too. If the login is refused, the Gmail app password needs redoing.",
+      },
+    ],
+  },
+  {
+    id: "thanks-email",
+    cat: "settings",
+    q: "Can clients get a thank-you email?",
+    keys: ["thank you email", "confirmation", "auto reply", "autoreply", "receipt"],
+    steps: [
+      "Go to Settings.",
+      "Turn on “Send visitors a short confirmation email”, then Save changes.",
+      "They’ll get a 감사합니다 note saying you’ll reply within two working days.",
+    ],
+    link: { label: "Open Settings", href: "/admin/settings" },
+    how: [
+      {
+        id: "toggle",
+        path: "/admin/settings",
+        target: [toggle("confirmVisitor")],
+        title: "A thank-you note",
+        text: "Turn this on and everyone who sends a brief gets a short 감사합니다 note: you’ll reply within two working days.",
+      },
+      savedStep(),
+    ],
   },
   {
     id: "socials",
+    cat: "settings",
     q: "How do I add my Instagram, TikTok and Etsy?",
-    keys: ["instagram", "tiktok", "etsy", "social", "links", "share", "google", "seo"],
+    keys: ["instagram", "tiktok", "etsy", "social", "links"],
     steps: [
       "Go to Settings and paste each full profile address (starting with https://).",
-      "In the same place: the title Google shows, and the picture shown when your site is shared.",
-      "Tap Save changes.",
+      "Tap Save changes. They appear in your footer.",
     ],
     link: { label: "Open Settings", href: "/admin/settings" },
+    how: [
+      {
+        id: "links",
+        path: "/admin/settings",
+        target: [set("instagram")],
+        title: "Your profiles",
+        text: "Paste each full address, starting with https://. Leave one empty to hide it.",
+      },
+      savedStep(),
+    ],
+  },
+  {
+    id: "google",
+    cat: "settings",
+    q: "How do I change what Google and WhatsApp show?",
+    keys: ["google", "seo", "search", "share", "sharing", "whatsapp", "preview image", "og"],
+    steps: [
+      "Go to Settings, Search and sharing.",
+      "Change the title and description Google shows.",
+      "Replace the sharing picture (1200 × 630 works best), then Save changes.",
+    ],
+    link: { label: "Open Settings", href: "/admin/settings" },
+    how: [
+      {
+        id: "title",
+        path: "/admin/settings",
+        target: [field("seoTitle")],
+        title: "What Google shows",
+        text: "Your site’s title and short description in search results.",
+      },
+      {
+        id: "image",
+        target: [media("ogImage"), set("seoTitle")],
+        title: "The sharing picture",
+        text: "Shown when your site is shared on WhatsApp or Instagram. 1200 × 630 works best.",
+      },
+      savedStep(),
+    ],
   },
   {
     id: "look",
+    cat: "settings",
     q: "Can I choose dark or light for visitors?",
     keys: ["dark", "light", "theme", "ivory", "cursor", "~look", "colour", "color"],
     steps: [
-      "In Settings, choose the first-visit theme: dark, light, or match their phone.",
+      "In Settings, choose the first-visit theme: dark (the default), light, or match their phone.",
       "Visitors can always switch it themselves from the menu.",
       "The custom cursor on computers can be turned off there too.",
     ],
-  },
-  {
-    id: "room",
-    q: "How do I edit a room?",
-    keys: ["room", "rooms", "service", "chips", "tags", "screening", "shopfront", "studio", "library"],
-    steps: [
-      "Go to Rooms and tap the room.",
-      "Edit its headline, description, chips (comma separated) and button.",
-      "Turn off “Show this room on the site” to hide it. Save changes.",
+    link: { label: "Open Settings", href: "/admin/settings" },
+    how: [
+      {
+        id: "theme",
+        path: "/admin/settings",
+        target: [field("defaultTheme")],
+        title: "First-visit look",
+        text: "Dark is the original design and the default. Visitors can always switch.",
+      },
+      {
+        id: "cursor",
+        target: [toggle("cursorEnabled")],
+        title: "The custom cursor",
+        text: "The ivory dot and ring that follow the mouse on computers. Never shown on phones.",
+      },
+      savedStep(),
     ],
-    link: { label: "Open Rooms", href: "/admin/rooms" },
+  },
+
+  // ---------- Help ----------
+  {
+    id: "view-site",
+    cat: "help",
+    q: "How do I see my site like a visitor?",
+    keys: ["view site", "see my site", "visitor", "live site", "open site"],
+    steps: [
+      "Tap View site ↗ at the top of your admin (on a computer), or open your site address.",
+      "To see the page build itself again, open it in a private window.",
+    ],
   },
   {
     id: "signin",
+    cat: "help",
     q: "Sign-in, password and my phone",
     keys: ["password", "sign in", "login", "log in", "sign out", "forgot", "~phone", "home screen"],
     steps: [
@@ -225,7 +958,8 @@ export const GUIDE: GuideEntry[] = [
   },
   {
     id: "tour",
-    q: "Show me the tour again",
+    cat: "help",
+    q: "Show me the whole tour again",
     keys: ["tour", "walkthrough", "~show me", "~again", "replay", "guide me", "~start"],
     steps: ["Tap “Replay the tour” at the top of this chat, and I’ll walk you through everything again."],
   },

@@ -37,7 +37,7 @@ export default async function Work({ searchParams }: { searchParams: Promise<{ d
         page (the first three in each room).
       </p>
       {rooms.map((r) => (
-        <section key={r.id} className="a-panel" aria-labelledby={`room-${r.id}`}>
+        <section key={r.id} className="a-panel" aria-labelledby={`room-${r.id}`} data-room={r.slug}>
           <h2 id={`room-${r.id}`}>
             <span className="ko a-ko" lang="ko">
               {r.korean}

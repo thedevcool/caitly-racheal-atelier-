@@ -75,9 +75,15 @@ test("the bulb opens Umi's guide: topics, questions in her own words, and the to
   await expect(chat).toBeVisible();
 
   // a topic
+  // topics come in groups
+  await chat.getByRole("button", { name: "Prices", exact: true }).click();
   await chat.getByRole("button", { name: "How do I set my prices?" }).first().click();
   await expect(chat.getByText("Turn on Published and tap Save package.")).toBeVisible();
-  await expect(chat.getByRole("link", { name: /Open Packages/ })).toHaveAttribute("href", "/admin/packages");
+  await expect(chat.getByRole("link", { name: /Take me there/ }).last()).toHaveAttribute(
+    "href",
+    "/admin/packages",
+  );
+  await expect(chat.getByRole("button", { name: /Show me how/ }).last()).toBeVisible();
 
   // her own words
   await chat.getByRole("textbox", { name: "Ask Umi" }).fill("how do I upload my reel?");
@@ -147,7 +153,7 @@ test("Korean lines: she writes English, and can always type the Korean herself",
   const page = await context.newPage();
   await signIn(page);
   await page.goto("/admin/content");
-  const field = page.locator(".a-ko").filter({ has: page.locator('input[name="contactKorean"]') });
+  const field = page.locator(".a-kofield").filter({ has: page.locator('input[name="contactKorean"]') });
   const english = field.getByRole("textbox", { name: /write it in English/ });
   const hidden = field.locator('input[name="contactKorean"]');
   const before = await hidden.inputValue();
@@ -160,5 +166,34 @@ test("Korean lines: she writes English, and can always type the Korean herself",
   await field.getByRole("button", { name: "Type the Korean myself" }).click();
   await field.getByRole("textbox", { name: "Korean", exact: true }).fill("함께 만들어요");
   await expect(hidden).toHaveValue("함께 만들어요 · let’s make something lovely");
+  await context.close();
+});
+
+test("“Show me how”: Umi walks her through one task on the real screen", async ({ browser }) => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => localStorage.setItem("atelier-tour-done", "1"));
+  const page = await context.newPage();
+  await signIn(page);
+  await page.getByRole("button", { name: "Open your guide" }).click();
+  const chat = page.getByRole("dialog", { name: "Umi" });
+  await chat.getByRole("button", { name: "Prices", exact: true }).click();
+  await chat.getByRole("button", { name: "How do I set my prices?" }).click();
+  await chat.getByRole("button", { name: /Show me how/ }).click();
+
+  // the chat closes, Umi takes her to Packages and points at Edit
+  await expect(chat).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/packages$/);
+  await expect(page.getByRole("dialog", { name: "Tap Edit" })).toBeVisible();
+  await expect(page.locator(".st-count")).toHaveText(/^1 of \d+$/);
+  // tapping Edit (as Umi says) opens the form and moves on to the price
+  await page.locator(".st[data-ready]").waitFor();
+  await page.locator(".a-row-stack .a-btn.ghost").first().click();
+  await expect(page.getByRole("dialog", { name: "Your price" })).toBeVisible();
+  await expect(page.locator(".st-spot")).toBeVisible();
+
+  // closing a walkthrough doesn't touch the full tour
+  await page.getByRole("button", { name: "Skip tour" }).click();
+  await expect(page.locator(".st")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("atelier-tour-done"))).toBe("1");
   await context.close();
 });

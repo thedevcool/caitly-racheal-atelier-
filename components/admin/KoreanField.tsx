@@ -95,7 +95,7 @@ export function KoreanField({
               : "Written for you when you change the English.";
 
   return (
-    <div className={error ? "a-field a-ko has-error" : "a-field a-ko"}>
+    <div className={error ? "a-field a-kofield has-error" : "a-field a-kofield"}>
       <input ref={hidden} type="hidden" name={name} value={value} />
       {!from && (
         <>

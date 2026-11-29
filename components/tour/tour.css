@@ -558,6 +558,34 @@
   border-color: #d4b47a;
   background: rgba(212, 180, 122, 0.1);
 }
+/* Topic groups read as bolder chips */
+.sg-topics.is-cats button {
+  font-weight: 500;
+  border-color: rgba(212, 180, 122, 0.7);
+}
+.sg-topics .sg-all {
+  border-style: dashed;
+  color: #7a5a2c;
+}
+/* An answer's two ways forward */
+.sg-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.sg-acts .sg-go {
+  margin-top: 0;
+  min-height: 44px;
+}
+.sg .sg-go.is-how {
+  background: #d4b47a;
+  color: #0b0b0c;
+  font-weight: 600;
+}
+.sg .sg-go.is-how span {
+  margin-right: 4px;
+}
 .sg-typing {
   display: flex;
   gap: 4px;

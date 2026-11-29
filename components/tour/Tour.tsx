@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { endTour, readTour, TOUR, writeTour, type TourState } from "@/lib/tour";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GUIDE } from "@/lib/guide";
+import { endTour, readTour, stopTour, TOUR, writeTour, type TourState } from "@/lib/tour";
 import { Umi } from "./Umi";
 import "./tour.css";
 
@@ -44,7 +45,9 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
   const arrived = useRef(-1); // the step whose page we've reached
   const expecting = useRef<string | null>(null); // a page she's tapping her way to
   const card = useRef<HTMLDivElement>(null);
-  const step = TOUR[state.i];
+  // The full tour, or a guidebook entry's short "Show me how" walkthrough
+  const steps = useMemo(() => (state.t ? GUIDE.find((g) => g.id === state.t)?.how : TOUR) ?? [], [state.t]);
+  const step = steps[state.i];
   const ready = readyAt === state.i;
 
   const go = useCallback(
@@ -52,8 +55,9 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
       setState((s) => {
         dir.current = i >= s.i ? 1 : -1;
         if (i < 0) return s;
-        if (i >= TOUR.length) {
-          endTour();
+        if (i >= steps.length) {
+          if (s.t) stopTour();
+          else endTour();
           queueMicrotask(onEnd);
           return s;
         }
@@ -62,12 +66,13 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
         return next;
       });
     },
-    [onEnd],
+    [onEnd, steps.length],
   );
   const close = useCallback(() => {
-    endTour();
+    if (state.t) stopTour();
+    else endTour();
     onEnd();
-  }, [onEnd]);
+  }, [onEnd, state.t]);
   const setMin = (min: boolean) =>
     setState((s) => {
       const next = { ...s, min };
@@ -90,11 +95,12 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
         if (!want) return void go(state.i + dir.current); // nothing to open: move on
       }
       want ??= path;
+      const page = want.split(/[?#]/)[0]; // a link like /admin/work/123#media is that page
       // If she wanders off to another page mid-step, let her: don't drag her back
-      const wandered = want !== path && arrived.current === state.i;
-      if (want !== path && expecting.current === want) return; // her tap is taking her there
+      const wandered = page !== path && arrived.current === state.i;
+      if (page !== path && expecting.current === page) return; // her tap is taking her there
       expecting.current = null;
-      if (want !== path && !wandered) {
+      if (page !== path && !wandered) {
         writeTour({ ...state, paths: { ...state.paths, [state.i]: want } });
         router.push(want);
         return; // this effect runs again on the new page
@@ -164,8 +170,8 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const t = e.target instanceof Element ? e.target : null;
-      if (!t || t.closest(".st-card, .st-mini")) return;
-      const next = TOUR[state.i + 1];
+      if (!t || t.closest(".st-card, .st-mini, .sg")) return;
+      const next = steps[state.i + 1];
       const a = t.closest<HTMLAnchorElement>("a[href]");
       const url = a ? new URL(a.href, location.href) : null;
       const local =
@@ -179,7 +185,7 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [state.i, step, go, close]);
+  }, [state.i, step, steps, go, close]);
 
   // Keyboard: Esc closes, arrows step
   useEffect(() => {
@@ -199,8 +205,8 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
   }, [ready, state.i, state.min]);
 
   if (!step) return null;
-  const last = state.i === TOUR.length - 1;
-  const count = `${state.i + 1} of ${TOUR.length}`;
+  const last = state.i === steps.length - 1;
+  const count = `${state.i + 1} of ${steps.length}`;
 
   // Minimised: just Umi in a small bubble, out of the way; tap to bring the card back
   if (state.min)
@@ -214,14 +220,14 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
         >
           <Umi key={state.i} size={40} talking={false} className="is-hop" />
           <span className="st-mini-count" aria-hidden="true">
-            {state.i + 1}/{TOUR.length}
+            {state.i + 1}/{steps.length}
           </span>
         </button>
       </div>
     );
 
   // A hint when the next step is a menu item she can simply tap
-  const next = TOUR[state.i + 1];
+  const next = steps[state.i + 1];
   const navName =
     ready && next?.path?.startsWith("/admin/")
       ? document.querySelector(`.a-nav a[href="${next.path}"]`)?.firstChild?.textContent?.trim()
@@ -272,7 +278,7 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
         aria-describedby="tour-text"
       >
         <div className="st-progress" aria-hidden="true">
-          <i style={{ width: `${((state.i + 1) / TOUR.length) * 100}%` }} />
+          <i style={{ width: `${((state.i + 1) / steps.length) * 100}%` }} />
         </div>
         <div className="st-head">
           <p className="st-count">{count}</p>

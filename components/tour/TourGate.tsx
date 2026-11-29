@@ -14,12 +14,16 @@ const Tour = dynamic(() => import("./Tour"), { ssr: false });
  */
 export function TourGate() {
   const path = usePathname();
-  const [on, setOn] = useState(false);
+  // null: no tour; otherwise the start stamp, so starting a new one remounts it fresh
+  const [on, setOn] = useState<number | null>(null);
   useEffect(() => {
-    const check = () => setOn(!!readTour() && !path.startsWith("/admin/login"));
+    const check = () => {
+      const t = readTour();
+      setOn(t && !path.startsWith("/admin/login") ? (t.s ?? 0) : null);
+    };
     check();
     addEventListener(TOUR_EVENT, check);
     return () => removeEventListener(TOUR_EVENT, check);
   }, [path]);
-  return on ? <Tour onEnd={() => setOn(false)} /> : null;
+  return on === null ? null : <Tour key={on} onEnd={() => setOn(null)} />;
 }
