@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,12 +10,18 @@ import {
   forgetUmiAnswer,
   previewUmiChange,
   umiHasAi,
+  umiVoice,
 } from "@/app/admin/actions/umi";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
+import { canListen, listen, shrinkImage, wakeVoice, type Listening } from "@/components/umi/voice";
 import "./tour.css";
+
+const VoiceChat = dynamic(() => import("@/components/umi/VoiceChat").then((m) => m.VoiceChat), {
+  ssr: false,
+});
 
 /** topics: "all" shows the groups; a group id shows that group's questions */
 type Msg = {
@@ -33,6 +40,9 @@ type Msg = {
   proposals?: Proposal[];
   problems?: string[];
   topics?: "all" | GuideCat;
+  /** a picture she shared: `image` is sent to Umi, `thumb` is shown and kept in her history */
+  image?: string;
+  thumb?: string;
 };
 
 /**
@@ -82,6 +92,14 @@ export default function GuideChat({
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const n = useRef(msgs.length);
+  // App: a picture to send, her voice, and voice chat
+  const [pic, setPic] = useState<{ full: string; thumb: string } | null>(null);
+  const [picNote, setPicNote] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [voice, setVoice] = useState<{ hear: boolean; speak: boolean } | null>(null);
+  const [dictating, setDictating] = useState<Listening | null>(null);
+  const [talking, setTalking] = useState(false);
+  const canTalk = inApp && !!voice && canListen(voice.hear);
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -111,7 +129,11 @@ export default function GuideChat({
     umiHasAi()
       .then(setAi)
       .catch(() => setAi(false));
-  }, []);
+    if (inApp)
+      umiVoice()
+        .then(setVoice)
+        .catch(() => setVoice({ hear: false, speak: false }));
+  }, [inApp]);
 
   // Opened from "Write with Umi": ask straight away, once we know whether the AI is on
   useEffect(() => {
@@ -145,15 +167,46 @@ export default function GuideChat({
   const openCat = (c: (typeof CATS)[number]) =>
     say(c.label, { text: `Here’s what I can help with in ${c.label}:` }, { topics: c.id });
 
-  // Free-form questions: Umi's AI when it's on (with the chat so far), else the guidebook
-  const askFree = async (text: string) => {
-    if (!ai) return ask(text, answer(text));
-    const history = [...msgs, { id: -1, from: "you" as const, text }]
-      .filter((m) => m.text && !m.topics)
-      .map((m) => ({ from: m.from, text: m.text! }));
-    setMsgs((m) => [...m, { id: n.current++, from: "you", text }]);
+  // Free-form questions: Umi's AI when it's on (with the chat so far), else the guidebook.
+  // Resolves to what Umi said (for voice chat).
+  const askFree = async (
+    text: string,
+    o: { image?: { full: string; thumb: string }; voice?: boolean } = {},
+  ): Promise<string | null> => {
+    if (!ai && o.image) {
+      setMsgs((m) => [
+        ...m,
+        {
+          id: n.current++,
+          from: "you",
+          text: text || undefined,
+          image: o.image!.full,
+          thumb: o.image!.thumb,
+        },
+        {
+          id: n.current++,
+          from: "umi",
+          text: "I’d love to see it, but my AI helpers aren’t switched on yet. Ask your developer to add an AI key, and I’ll be ready.",
+        },
+      ]);
+      return null;
+    }
+    if (!ai) {
+      ask(text, answer(text));
+      return null;
+    }
+    const mine: Msg = {
+      id: n.current++,
+      from: "you",
+      text: text || undefined,
+      ...(o.image ? { image: o.image.full, thumb: o.image.thumb } : {}),
+    };
+    const history = [...msgs, mine]
+      .filter((m) => (m.text || m.image) && !m.topics)
+      .map((m) => ({ from: m.from, text: m.text ?? "", ...(m.image ? { image: m.image } : {}) }));
+    setMsgs((m) => [...m, mine]);
     setTyping(true);
-    const reply = await askUmiAction(history).catch(() => null);
+    const reply = await askUmiAction(history, { voice: o.voice }).catch(() => null);
     setTyping(false);
     if (!reply) {
       // the AI couldn't answer just now: fall back to the guidebook
@@ -165,7 +218,7 @@ export default function GuideChat({
           : { id: n.current++, from: "umi", text: "I couldn’t think just now. Here’s what I can help with:" },
         ...(entry ? [] : [{ id: n.current++, from: "umi" as const, topics: "all" as const }]),
       ]);
-      return;
+      return null;
     }
     const acts = reply.topic ? GUIDE.find((g) => g.id === reply.topic) : undefined;
     setMsgs((m) => [
@@ -181,6 +234,35 @@ export default function GuideChat({
         problems: reply.problems,
       },
     ]);
+    return reply.text;
+  };
+
+  // The mic: tap to talk, tap again (or pause) to finish; her words land in the box
+  const dictate = () => {
+    if (dictating) return dictating.stop();
+    if (!voice) return;
+    const before = q;
+    const l = listen({
+      hear: voice.hear,
+      auto: true,
+      onWords: (w) => setQ(before ? `${before} ${w}` : w),
+      onProblem: setPicNote,
+    });
+    setDictating(l);
+    void l.result.then((text) => {
+      setDictating(null);
+      if (text) setQ(before ? `${before} ${text}` : text);
+      input.current?.focus();
+    });
+  };
+
+  const choosePicture = async (file: File | undefined) => {
+    if (!file) return;
+    setPicNote(null);
+    const shrunk = await shrinkImage(file);
+    if (!shrunk) return setPicNote("I couldn’t open that picture. Try a JPG, PNG or a screenshot.");
+    setPic(shrunk);
+    input.current?.focus();
   };
 
   const ask = (text: string, entry: GuideEntry | null) => {
@@ -285,6 +367,10 @@ export default function GuideChat({
             </div>
           ) : (
             <div key={m.id} className={`sg-msg from-${m.from}`}>
+              {m.thumb && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={m.thumb} alt="The picture you shared" className="sg-shared" />
+              )}
               {m.text && <p className="sg-text">{m.text}</p>}
               {m.proposals?.map((p, i) => (
                 <ChangeCard key={i} p={p} n={m.proposals!.length > 1 ? i + 1 : 0} />
@@ -335,16 +421,60 @@ export default function GuideChat({
           </div>
         )}
       </div>
+      {inApp && (pic || picNote) && (
+        <div className="sg-attach">
+          {pic && (
+            <span className="sg-attach-pic">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={pic.thumb} alt="The picture you’re sending" />
+              <button type="button" aria-label="Remove the picture" onClick={() => setPic(null)}>
+                ×
+              </button>
+            </span>
+          )}
+          {picNote && <p className="sg-note">{picNote}</p>}
+        </div>
+      )}
       <form
-        className="sg-ask"
+        className={`sg-ask${inApp ? " has-tools" : ""}`}
         onSubmit={(e) => {
           e.preventDefault();
           const text = q.trim();
-          if (!text) return;
+          if (!text && !pic) return;
+          dictating?.cancel();
           setQ("");
-          void askFree(text);
+          const image = pic ?? undefined;
+          setPic(null);
+          setPicNote(null);
+          void askFree(text, { image });
         }}
       >
+        {inApp && (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                void choosePicture(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="sg-tool"
+              aria-label="Add a picture"
+              onClick={() => picker.current?.click()}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <rect x="3.5" y="5" width="17" height="14" rx="3" />
+                <circle cx="9" cy="10" r="1.8" />
+                <path d="m5 17 4.5-4.5 3 3 2.5-2.5L19 17" />
+              </svg>
+            </button>
+          </>
+        )}
         <label className="sr-only" htmlFor="sg-q">
           Ask Umi
         </label>
@@ -353,13 +483,60 @@ export default function GuideChat({
           id="sg-q"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={ai ? "Ask me anything, or ask me to do it…" : "Ask me how to…"}
+          placeholder={
+            dictating
+              ? "Listening…"
+              : pic
+                ? "Ask me about it…"
+                : ai
+                  ? "Ask me anything, or ask me to do it…"
+                  : "Ask me how to…"
+          }
           autoComplete="off"
         />
-        <button type="submit" aria-label="Ask">
-          ↑
-        </button>
+        {canTalk && (
+          <button
+            type="button"
+            className={`sg-tool${dictating ? " is-on" : ""}`}
+            aria-label={dictating ? "Stop listening" : "Speak instead of typing"}
+            aria-pressed={!!dictating}
+            onClick={dictate}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <rect x="9" y="3.5" width="6" height="11" rx="3" />
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" />
+            </svg>
+          </button>
+        )}
+        {canTalk && ai && !q.trim() && !pic ? (
+          <button
+            type="button"
+            className="sg-voice"
+            aria-label="Voice chat with Umi"
+            onClick={() => {
+              dictating?.cancel();
+              wakeVoice(); // from this tap, so phones let Umi speak
+              setTalking(true);
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M5 10v4M9 7v10M13 4.5v15M17 8v8M21 11v2" />
+            </svg>
+          </button>
+        ) : (
+          <button type="submit" aria-label="Ask">
+            ↑
+          </button>
+        )}
       </form>
+      {talking && voice && (
+        <VoiceChat
+          hear={voice.hear}
+          serverVoice={voice.speak}
+          ask={(text) => askFree(text, { voice: true })}
+          onClose={() => setTalking(false)}
+        />
+      )}
     </div>
   );
 }
@@ -484,6 +661,7 @@ function toSaved(m: Msg): SavedMessage {
   if (m.problems?.length) data.problems = m.problems;
   if (m.ai) data.ai = true;
   if (m.memoryId) data.memoryId = m.memoryId;
+  if (m.thumb) data.image = m.thumb;
   return {
     from: m.from,
     text: m.text ?? "",
@@ -507,5 +685,9 @@ function fromSaved(m: SavedMessage, id: number): Msg {
     problems: Array.isArray(d.problems) ? (d.problems as string[]) : undefined,
     ai: d.ai === true,
     memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
+    // a picture from an earlier chat: shown, and still there for Umi to look at
+    ...(typeof d.image === "string" && d.image.startsWith("data:image/")
+      ? { image: d.image, thumb: d.image }
+      : {}),
   };
 }

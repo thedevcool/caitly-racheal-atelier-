@@ -7,9 +7,12 @@ import { check, siteState } from "@/lib/umiApply";
 import { ACTION_WORDS, type Proposal, type UmiChange } from "@/lib/umiChanges";
 import { headers } from "next/headers";
 import { askClaude, claudeOn } from "@/lib/umiClaude";
+import { canHear, canSpeak } from "@/lib/umiVoice";
 import { canPaint, paint, savePainted, type Aspect } from "@/lib/umiImage";
 import {
   describeImage,
+  isImage,
+  lastImage,
   providers,
   rotate,
   type ChatTurn,
@@ -39,23 +42,49 @@ export async function umiHasAi(): Promise<boolean> {
   return claudeOn() || providers().length > 0 || (await db.umiMemory.count()) > 0;
 }
 
+/** What Umi's voice can do: write down what she says (server), and speak in its own calm voice. */
+export async function umiVoice(): Promise<{ hear: boolean; speak: boolean }> {
+  await requireAdmin();
+  return { hear: canHear(), speak: canSpeak() };
+}
+
 /**
  * Ask Umi. Order: Umi's own memory (if it's confident) → Gemini → Groq →
  * OpenRouter (silently, first good answer wins, and Umi learns it) → Umi's
  * best guess. Null means "use the written guidebook".
  */
-export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | null> {
+export async function askUmiAction(
+  history: ChatTurn[],
+  opts: { voice?: boolean } = {},
+): Promise<UmiAnswer | null> {
   await requireAdmin();
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
-  const turns = history
+  const all = history
     .filter((t) => t && (t.from === "you" || t.from === "umi") && typeof t.text === "string")
-    .map((t) => ({ from: t.from, text: t.text.slice(0, 1500) }));
+    .map((t) => ({
+      from: t.from,
+      text: t.text.slice(0, 1500),
+      ...(t.from === "you" && isImage(t.image) ? { image: t.image } : {}),
+    }));
+  // only the latest picture travels with the conversation
+  const pic = lastImage(all);
+  const turns = all.map((t, i) => (i === pic || !t.image ? t : { from: t.from, text: t.text }));
   const last = turns.at(-1);
   if (!last || last.from !== "you") return null;
   const earlier = turns.slice(0, -1).filter((t) => t.from === "you").length;
   // "Do this for me" and "write me…" depend on the site as it is now: Umi's own
   // model never replays those, they're only examples for the free models
   const doing = ACTION_WORDS.test(last.text);
+  // A picture she shared: answers about it can't be reused for other questions.
+  // If she asks to use it on her site, it's saved to her media first.
+  const seeing = pic >= 0;
+  let mediaId: string | undefined;
+  if (seeing && doing && /\b(use|put|set|make|add|replace)\b/i.test(last.text)) {
+    try {
+      const data = Buffer.from(turns[pic].image!.split(",")[1], "base64");
+      mediaId = (await savePainted(data, "")).id;
+    } catch {}
+  }
 
   // What Umi has learned, most similar first: Claude's answers become examples
   // for the free models, and the best plain answer is Umi's own fallback
@@ -67,10 +96,13 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
     .filter((r) => r.memory.source === "claude" && r.score >= 0.2)
     .slice(0, 4)
     .map((r) => ({ question: r.memory.question, answer: r.memory.answer }));
-  const best = earlier === 0 && !doing ? ranked.find((r) => !r.memory.doing) : undefined;
+  const best = earlier === 0 && !doing && !seeing ? ranked.find((r) => !r.memory.doing) : undefined;
 
   // 1. Claude (while there are credits) → 2. the free models, taught by Claude's examples
-  const rotated = await rotate(turns, undefined, doing ? await siteState() : undefined, undefined, examples);
+  const rotated = await rotate(turns, undefined, doing ? await siteState() : undefined, undefined, examples, {
+    voice: opts.voice === true,
+    mediaId,
+  });
   // Every answer gets Show me how / Take me there: if the provider named no topic, Umi picks the closest
   const out = rotated && { ...rotated, topic: rotated.topic ?? closestTopic(last.text, rotated.text) };
   if (out) {
@@ -116,7 +148,7 @@ export async function askUmiAction(history: ChatTurn[]): Promise<UmiAnswer | nul
     }
     // Umi learns every clear answer, above all Claude's: they teach the free models later
     let memoryId: string | undefined;
-    if (learnable(last.text, earlier) && (out.by === "claude" || !doing)) {
+    if (!seeing && !opts.voice && learnable(last.text, earlier) && (out.by === "claude" || !doing)) {
       const saved = await db.umiMemory.create({
         data: {
           question: last.text,

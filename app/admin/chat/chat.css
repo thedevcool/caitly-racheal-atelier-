@@ -647,3 +647,211 @@
     opacity: 0.6;
   }
 }
+
+/* ---------- Pictures and voice in the chat ---------- */
+.sg-ask.has-tools {
+  gap: 6px;
+  align-items: center;
+}
+.sg-ask .sg-tool {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: #1a1715;
+  border: 1px solid rgba(26, 23, 21, 0.16);
+}
+.sg-ask .sg-tool svg,
+.sg-ask .sg-voice svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-ask .sg-tool.is-on {
+  background: #8a3b2e;
+  border-color: #8a3b2e;
+  color: #fff;
+  animation: sg-rec 1.4s ease-in-out infinite;
+}
+@keyframes sg-rec {
+  50% {
+    box-shadow: 0 0 0 7px rgba(138, 59, 46, 0.18);
+  }
+}
+.sg-ask .sg-voice {
+  display: grid;
+  place-items: center;
+  background: #1a1715;
+  color: #d4b47a;
+}
+.sg-attach {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 0;
+  background: #f6f1e8;
+}
+.sg-attach .sg-note {
+  margin: 0 !important;
+}
+.sg-attach-pic {
+  position: relative;
+  flex: none;
+}
+.sg-attach-pic img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(26, 23, 21, 0.14);
+}
+.sg-attach-pic button {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: #1a1715;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sg-shared {
+  display: block;
+  max-width: min(260px, 100%);
+  max-height: 320px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.sg-shared + .sg-text {
+  margin-top: 8px;
+}
+
+/* Voice chat: Umi listens and answers out loud */
+.uv {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  background: radial-gradient(120% 80% at 50% 35%, #2a2219 0%, #0b0b0c 70%);
+  color: #ede6da;
+  text-align: center;
+  animation: uv-in 0.35s ease both;
+}
+@keyframes uv-in {
+  from {
+    opacity: 0;
+  }
+}
+.uv-state {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d4b47a;
+}
+.uv-orb {
+  --lv: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 220px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(226, 196, 141, 0.16), rgba(226, 196, 141, 0) 70%);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.uv-orb:disabled {
+  cursor: progress;
+}
+.uv-ring {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(212, 180, 122, 0.55);
+  transform: scale(calc(1 + var(--lv) * 0.28));
+  transition: transform 0.12s ease-out;
+}
+.uv-ring.is-2 {
+  inset: 0;
+  opacity: 0.35;
+  transform: scale(calc(1 + var(--lv) * 0.45));
+}
+.uv-orb.is-thinking .uv-ring {
+  border-style: dashed;
+  animation: uv-spin 6s linear infinite;
+}
+.uv-orb.is-speaking .uv-ring {
+  animation: uv-breathe 2.6s ease-in-out infinite;
+}
+.uv-orb.is-paused {
+  opacity: 0.75;
+}
+@keyframes uv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes uv-breathe {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.6;
+  }
+}
+.uv-words {
+  width: 100%;
+  max-width: 560px;
+  min-height: 96px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.uv-words p {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+.uv-you {
+  color: rgba(237, 230, 218, 0.66);
+  font-size: 15px;
+}
+.uv-umi {
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 22px;
+}
+.uv-problem {
+  color: #f0b4a6;
+  font-size: 14px;
+}
+.uv-end {
+  min-height: 48px;
+  padding: 0 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(237, 230, 218, 0.3);
+  background: transparent;
+  color: #ede6da;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .uv,
+  .uv-ring,
+  .sg-ask .sg-tool.is-on {
+    animation: none !important;
+    transition: none !important;
+  }
+}

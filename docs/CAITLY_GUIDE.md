@@ -12,6 +12,8 @@ Everything on your website can be changed from your **admin**, on your phone or 
 
 **The Umi app.** Tap **✦ Umi app** on your Dashboard (or open your site address with /chat). Inside, ☰ keeps all your chats, and **Tools** opens **My Portfolio** or **CaitlyGen**. To put Umi on your phone, tap ☰ then **Get the Umi app** (on iPhone: Share → Add to Home Screen).
 
+**Show Umi a picture, or just talk.** In the Umi app, tap the **picture button** to share any photo or screenshot and talk about it (say “use this as my hero picture” to put it on your site). Tap the **microphone** to speak instead of typing. When the box is empty, tap the **sound waves** for voice chat: Umi listens, answers out loud in a calm voice, and listens again; tap Umi to finish talking or to interrupt. The first time, allow the microphone.
+
 ---
 
 ## 1. Signing in

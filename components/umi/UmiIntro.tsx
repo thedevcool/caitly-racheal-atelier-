@@ -16,7 +16,7 @@ const CARDS: Card[] = [
   },
   {
     title: "Ask me anything",
-    text: "Your portfolio, your brand, UGC ideas, hooks, scripts, captions, prices, plans… or just a chat.",
+    text: "Your portfolio, your brand, UGC ideas, scripts, captions… Show me a picture, or tap the mic and just talk to me.",
     icon: "💬",
     tone: "rose",
   },

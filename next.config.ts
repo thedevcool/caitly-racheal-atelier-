@@ -26,12 +26,15 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Device orientation stays allowed for the hero's tilt effect
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Device orientation stays allowed for the hero's tilt effect; the microphone
+  // only for this site's own pages (talking to Umi)
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
 
 const nextConfig: NextConfig = {
+  // a picture shared with Umi travels with the message (Vercel caps bodies at 4.5 MB)
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }],

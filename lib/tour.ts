@@ -122,7 +122,7 @@ export const TOUR: TourStep[] = [
     target: [".a-umi-app"],
     optional: true,
     title: "Your Umi app",
-    text: "Umi has its own app: chat about anything, keep all your chats, and jump to My Portfolio or CaitlyGen. Tap here any time to open it and put it on your phone.",
+    text: "Umi has its own app: chat or talk about anything, show me pictures, keep all your chats, and jump to My Portfolio or CaitlyGen. Tap here any time to open it and put it on your phone.",
   },
   {
     id: "checklist",

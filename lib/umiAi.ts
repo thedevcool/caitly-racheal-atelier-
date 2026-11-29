@@ -15,7 +15,8 @@
 import { GUIDE } from "./guide";
 import { askClaude, askClaudeAboutImage, claudeOn } from "./umiClaude";
 
-export type ChatTurn = { from: "you" | "umi"; text: string };
+/** `image`: a picture she shared with this message (a data URL, JPEG/PNG/WebP) */
+export type ChatTurn = { from: "you" | "umi"; text: string; image?: string };
 export type ProviderId = "claude" | "gemini" | "groq" | "openrouter";
 /** `images`: pictures Umi wants painted (Claude art-directs; lib/umiImage.ts paints them) */
 export type UmiReply = { text: string; topic: string | null; changes: unknown[]; images: unknown[] };
@@ -88,6 +89,8 @@ You can also create new pictures for her site. When she asks for an image (a new
 {"use": "hero" | "contact" | "share" | "work:<id>", "prompt": "...", "alt": "...", "aspect": "16:9" | "4:5" | "1:1" | "9:16"}
 Write "prompt" as an art director: subject, composition, light, palette, texture and mood, in her brand's style (editorial, luxurious, soft champagne, ivory and ink tones, silk and light, quiet Korean elegance) unless she asks otherwise. Never put words, letters, logos or real people's faces in the picture. "alt" is one plain sentence describing it. The picture is painted for her to look at first, and only goes on the site when she taps Apply.
 
+She can also share a picture with you (a photo, a screenshot, a design, a product, an outfit, anything). Look at it carefully and talk about it with her: what you see, ideas, feedback, captions, how it could work for her brand or a UGC video. If she asks to put the picture she shared on her site and you are given its media id, use {"kind":"image","use":"hero"|"contact"|"share"|"work:<id>","media":"<that id>"} in "changes".
+
 Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": []}
 
 Guidebook:
@@ -128,19 +131,58 @@ const examplesNote = (examples: Example[]) =>
     .map((e) => `Q: ${e.question}\nA: ${e.answer}`)
     .join("\n\n")}`;
 
+/** Extra instructions for this one question (she's talking by voice, she shared a picture) */
+export type AskExtras = { voice?: boolean; mediaId?: string };
+
+export const VOICE_NOTE =
+  "She is talking to you out loud, and your reply will be spoken in a calm, soothing voice. Answer like a gentle conversation: one to three short sentences, no lists, no symbols, no emoji, unless she asks for something long. Changes and pictures still work as usual.";
+
+const extrasNote = (x: AskExtras) =>
+  [
+    x.voice ? VOICE_NOTE : "",
+    x.mediaId ? `The picture she shared is saved on her site as media id "${x.mediaId}".` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+/** Only the latest picture is sent (one is plenty, and it keeps requests small) */
+export function lastImage(history: ChatTurn[]): number {
+  for (let i = history.length - 1; i >= 0; i--) if (history[i].from === "you" && history[i].image) return i;
+  return -1;
+}
+
+const IMAGE_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
+export const isImage = (s: unknown): s is string =>
+  typeof s === "string" && s.length < 4_000_000 && IMAGE_URL.test(s);
+
+/** Providers that can see pictures (Groq's model can't) */
+export const SEES = new Set<ProviderId>(["claude", "gemini", "openrouter"]);
+
 export async function askProvider(
   p: Provider,
   history: ChatTurn[],
   site?: object,
   examples: Example[] = [],
+  extras: AskExtras = {},
 ): Promise<UmiReply | null> {
+  const recent = history.slice(-8);
+  const pic = lastImage(recent);
+  if (pic >= 0 && !SEES.has(p.id)) return null;
+  const note = extrasNote(extras);
   const messages = [
     { role: "system", content: SYSTEM },
     ...(examples.length ? [{ role: "system", content: examplesNote(examples) }] : []),
     ...(site ? [{ role: "system", content: `Her site right now:\n${JSON.stringify(site)}` }] : []),
-    ...history.slice(-8).map((t) => ({
+    ...(note ? [{ role: "system", content: note }] : []),
+    ...recent.map((t, i) => ({
       role: t.from === "you" ? "user" : "assistant",
-      content: t.text.slice(0, 1500),
+      content:
+        i === pic
+          ? [
+              { type: "text", text: t.text.slice(0, 1500) || "Here’s a picture." },
+              { type: "image_url", image_url: { url: t.image } },
+            ]
+          : t.text.slice(0, 1500),
     })),
   ];
   try {
@@ -148,7 +190,7 @@ export async function askProvider(
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
       body: JSON.stringify({ model: p.model, messages, temperature: 0.4, max_tokens: 2500 }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(pic >= 0 ? 30000 : 15000),
       cache: "no-store",
     });
     if (!r.ok) return null;
@@ -172,24 +214,47 @@ export async function rotate(
   site?: object,
   useClaude = claudeOn(),
   examples: Example[] = [],
+  extras: AskExtras = {},
 ): Promise<(UmiReply & { by: ProviderId }) | null> {
   if (useClaude) {
     // Claude's conversation must open with her message
-    const turns = history.slice(history.findIndex((t) => t.from === "you"));
+    const turns = history.slice(history.findIndex((t) => t.from === "you")).slice(-12);
+    const pic = lastImage(turns);
+    const note = extrasNote(extras);
+    const context = [site ? `Her site right now:\n${JSON.stringify(site)}` : "", note]
+      .filter(Boolean)
+      .join("\n\n");
     const raw = await askClaude({
       system: SYSTEM,
-      context: site ? `Her site right now:\n${JSON.stringify(site)}` : undefined,
-      effort: site ? "medium" : "low",
-      messages: turns.slice(-12).map((t) => ({
-        role: t.from === "you" ? ("user" as const) : ("assistant" as const),
-        content: t.text.slice(0, 1500),
-      })),
+      context: context || undefined,
+      effort: site || pic >= 0 ? "medium" : "low",
+      messages: turns.map((t, i) => {
+        const m = i === pic ? t.image!.match(IMAGE_URL) : null;
+        return t.from === "you"
+          ? {
+              role: "user" as const,
+              content: m
+                ? [
+                    {
+                      type: "image" as const,
+                      source: {
+                        type: "base64" as const,
+                        media_type: m[1] as "image/jpeg" | "image/png" | "image/webp",
+                        data: m[2],
+                      },
+                    },
+                    { type: "text" as const, text: t.text.slice(0, 1500) || "Here’s a picture." },
+                  ]
+                : t.text.slice(0, 1500),
+            }
+          : { role: "assistant" as const, content: t.text.slice(0, 1500) };
+      }),
     });
     const out = raw ? parseReply(raw) : null;
     if (out) return { ...out, by: "claude" };
   }
   for (const p of list) {
-    const out = await askProvider(p, history, site, examples);
+    const out = await askProvider(p, history, site, examples, extras);
     if (out) return { ...out, by: p.id };
   }
   return null;
