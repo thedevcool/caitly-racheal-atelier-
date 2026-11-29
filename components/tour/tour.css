@@ -34,6 +34,13 @@
 .umi-float {
   animation: umi-float 3.2s ease-in-out infinite;
 }
+.umi.is-still .umi-shadow,
+.umi.is-still .umi-float,
+.umi.is-still .umi-body,
+.umi.is-still .umi-wisp,
+.umi.is-still .umi-eyes {
+  animation: none;
+}
 .umi-body {
   transform-origin: 32px 62px;
   animation: umi-breathe 3.2s ease-in-out infinite;
@@ -965,12 +972,11 @@
 
 /* A new reply's words, fading in one after another */
 .sg-w {
-  animation: sg-word 0.45s ease-out both;
+  animation: sg-word 0.5s ease-out both;
 }
 @keyframes sg-word {
   from {
     opacity: 0;
-    filter: blur(2px);
   }
 }
 

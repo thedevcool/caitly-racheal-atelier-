@@ -1539,3 +1539,27 @@
     color: var(--u-gold-2);
   }
 }
+
+/* Smooth on phones: the frosted header re-blurs everything scrolling under it,
+   which many phones can't do at full speed, so touch screens get a solid one */
+@media (hover: none), (pointer: coarse) {
+  .ua .ua-top {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--u-bg);
+  }
+}
+.ua .ua-drawer {
+  will-change: transform;
+}
+.ua .ua-scrim {
+  animation: ua-fade 0.3s ease both;
+}
+@keyframes ua-fade {
+  from {
+    opacity: 0;
+  }
+}
+.ua .sg-list {
+  overscroll-behavior: contain;
+}

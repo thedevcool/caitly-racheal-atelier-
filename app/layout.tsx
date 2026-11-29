@@ -70,7 +70,7 @@ export const viewport: Viewport = {
 // In-site navigations are handled by app/template.tsx. (Tests set sessionStorage
 // "atelier-seen" to "*" to turn the assembly off; Umi's snaps, in a frame, skip it too.)
 const EARLY = `(function(){var d=document.documentElement;d.classList.add('js');
-try{if(localStorage.getItem('atelier-motion')==='paused')d.dataset.motion='paused'}catch(e){}
+try{if(localStorage.getItem('atelier-motion')==='paused')d.dataset.motion='paused'}catch(e){}if(self!==top)d.dataset.motion='paused';
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;d.classList.add('motion');
 var p=location.pathname;if(p.indexOf('/admin')===0||d.dataset.motion==='paused'||self!==top)return;
 try{var s=sessionStorage;if(JSON.parse(s.getItem('atelier-seen')||'[]')==='*')return;

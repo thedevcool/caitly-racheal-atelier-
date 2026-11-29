@@ -117,8 +117,12 @@ export function UmiApp({
       if (!el) return;
       const list = el.querySelector<HTMLElement>(".sg-list");
       const atEnd = !!list && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-      el.style.setProperty("--app-h", `${Math.round(vv.height)}px`);
-      el.style.setProperty("--app-top", `${Math.round(vv.offsetTop)}px`);
+      const h = `${Math.round(vv.height)}px`;
+      const top = `${Math.round(vv.offsetTop)}px`;
+      if (el.style.getPropertyValue("--app-h") === h && el.style.getPropertyValue("--app-top") === top)
+        return;
+      el.style.setProperty("--app-h", h);
+      el.style.setProperty("--app-top", top);
       if (list && atEnd) requestAnimationFrame(() => (list.scrollTop = list.scrollHeight));
     };
     fit();
@@ -155,7 +159,7 @@ export function UmiApp({
           </svg>
         </button>
         <div className="ua-title">
-          <Umi size={30} />
+          <Umi size={30} still />
           <div>
             <h1>Umi</h1>
             <p>{chat?.title ?? "Your personal AI"}</p>
@@ -231,7 +235,7 @@ export function UmiApp({
       <div className={`ua-drawer${drawer ? " is-open" : ""}`} aria-hidden={!shown} inert={!shown}>
         <div className="ua-drawer-top">
           <p className="ua-brand">
-            <Umi size={26} />
+            <Umi size={26} still />
             <span>
               Umi <span lang="ko">우미</span>
             </span>

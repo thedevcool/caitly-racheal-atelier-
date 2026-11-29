@@ -112,6 +112,7 @@ export default function GuideChat({
   const [speaking, setSpeaking] = useState<{ id: number; stop: () => void } | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
   const n = useRef(msgs.length);
+  const opened = useRef(false);
   // Files to send (uploading as soon as she picks them), her voice, and voice chat
   const [sharing, setSharing] = useState<Sharing[]>([]);
   const [picNote, setPicNote] = useState<string | null>(null);
@@ -194,7 +195,11 @@ export default function GuideChat({
   useEffect(() => {
     // the welcome screen starts at the top; a conversation follows its newest message
     if (!msgs.length && !typing) return;
-    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
+    const el = list.current;
+    if (!el) return;
+    // opening a chat jumps straight to its end; new messages glide there
+    el.scrollTo({ top: el.scrollHeight, behavior: opened.current ? "smooth" : "auto" });
+    opened.current = true;
   }, [msgs, typing]);
 
   const say = (you: string, ...umi: Omit<Msg, "id" | "from">[]) => {
@@ -508,7 +513,7 @@ export default function GuideChat({
               )}
               {inApp && m.from === "umi" && msgs[i - 1]?.from !== "umi" && (
                 <p className="sg-sig" aria-hidden="true">
-                  <Umi size={22} />
+                  <Umi size={22} still />
                   Umi
                 </p>
               )}
@@ -1192,20 +1197,27 @@ function Reveal({ text, onDone }: { text: string; onDone: () => void }) {
       done.current();
       return;
     }
-    const step = Math.max(2, Math.ceil(total / 90)); // ~90 ticks at most
-    let at = 0;
-    const timer = setInterval(() => {
-      at = Math.min(total, at + step);
-      setShown(at);
-      const list = me.current?.closest(".sg-list");
-      if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 160)
-        list.scrollTop = list.scrollHeight;
-      if (at >= total) {
-        clearInterval(timer);
-        done.current();
+    // A steady pace, in step with the screen's own frames: about 3 seconds at
+    // most, a few words at a time (fewer re-draws than one word per frame)
+    const perMs = Math.max(0.03, total / 3000);
+    let start = 0;
+    let raf = 0;
+    let last = 0;
+    const frame = (now: number) => {
+      start ||= now;
+      const at = Math.min(total, Math.ceil((now - start) * perMs));
+      if (at !== last && (at - last >= 3 || at === total || now - start > 60)) {
+        last = at;
+        setShown(at);
+        const list = me.current?.closest(".sg-list");
+        if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 160)
+          list.scrollTop = list.scrollHeight;
       }
-    }, 32);
-    return () => clearInterval(timer);
+      if (at >= total) return done.current();
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
   }, []);
   return (
     <div ref={me}>
