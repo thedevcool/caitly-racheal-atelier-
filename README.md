@@ -40,6 +40,7 @@ The site and the admin are built for phones first; larger screens are enhancemen
     pieces flung all over the screen over gold layout gridlines and flies into place while a caption narrates ("Rebranding this page, live"
     → "Now imagine it's your brand", editable in the admin). Pure CSS, tap to skip; see "Assemble" in `globals.css`
   - route fades with a gold progress line
+- **Korean lines translate themselves** in the admin (Google with `GOOGLE_TRANSLATE_API_KEY`, else a free no-key service): `lib/translate.ts`
 - **Umi, the owner's guide:** an animated mascot that tours the site and admin on first sign-in, and a bulb that replays it and opens a guidebook chat (`lib/tour.ts`, `lib/guide.ts`, `components/tour/`)
   - headings that rise line by line
   - hero parallax, pointer and tilt shift

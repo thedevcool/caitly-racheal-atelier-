@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SortableList } from "./SortableList";
 import { AdminForm } from "./AdminForm";
+import { KoreanField } from "./KoreanField";
 import { Select, TextArea, TextField, Toggle } from "./fields";
 import { deletePackage, savePackage } from "@/app/admin/actions/packages";
 import { deleteTestimonial, saveTestimonial } from "@/app/admin/actions/testimonials";
@@ -119,7 +120,13 @@ function PackageForm({ p, rooms, onDone }: { p?: Pkg; rooms: Opt[]; onDone: () =
           defaultValue={p?.priceFrom ?? "From "}
           hint="Free text, e.g. “From $250” or “From ₦150,000”."
         />
-        <TextField label="Korean name (optional)" name="korean" defaultValue={p?.korean ?? ""} lang="ko" />
+        <KoreanField
+          label="Korean name (optional)"
+          name="korean"
+          defaultValue={p?.korean ?? ""}
+          from="name"
+          optional
+        />
       </div>
       <TextArea
         label="What’s included"

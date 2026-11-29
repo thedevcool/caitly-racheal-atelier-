@@ -9,6 +9,10 @@
  * tried in order; the first that exists is spotlighted (none: Umi just talks).
  * `optional` steps are skipped when their target isn't on the page (a hidden
  * room, no sample art left...).
+ *
+ * Tapping moves the tour on by itself: tapping a link that leads to the next
+ * step's page (a menu item, a piece to open) goes there and carries on, and a
+ * step's `tap` selector names anything else that should (the bulb at the end).
  */
 export type TourStep = {
   id: string;
@@ -16,6 +20,7 @@ export type TourStep = {
   via?: string;
   target?: string[];
   optional?: boolean;
+  tap?: string;
   title: string;
   text: string;
 };
@@ -108,22 +113,22 @@ export const TOUR: TourStep[] = [
   {
     id: "admin",
     path: "/admin",
-    target: [".a-nav"],
-    title: "Back in your admin",
-    text: "This menu takes you everywhere. On a phone, swipe it sideways to see all eight sections.",
-  },
-  {
-    id: "cards",
     target: [".a-cards"],
-    title: "At a glance",
-    text: "New enquiries, sample art left to replace, prices still in draft, testimonials showing. Tap a card to jump there.",
+    title: "Back in your admin",
+    text: "At a glance: new enquiries, sample art left to replace, prices still in draft, and testimonials showing.",
   },
   {
     id: "checklist",
     target: [".a-checklist"],
     optional: true,
     title: "Your to-do list",
-    text: "These still show studio sample art. Tap Replace on each to upload your own work.",
+    text: "These still show studio sample art. Later, tap Replace on each to upload your own work.",
+  },
+  {
+    id: "menu",
+    target: [".a-nav"],
+    title: "Your menu",
+    text: "It takes you everywhere (on a phone, swipe it sideways). Tap Work to carry on.",
   },
   {
     id: "work",
@@ -136,7 +141,7 @@ export const TOUR: TourStep[] = [
     id: "work-list",
     target: [".a-main .a-panel"],
     title: "Order and open",
-    text: "Drag a piece by its handle (or use the arrows) to change its order on the site. Let’s open one.",
+    text: "Drag a piece by its handle (or use the arrows) to change its order on the site. Now tap a piece to open it.",
   },
   {
     id: "piece-media",
@@ -169,6 +174,13 @@ export const TOUR: TourStep[] = [
     target: [".a-field:has([name='heroHeadline'])", ".a-fieldset"],
     title: "Words",
     text: "Every sentence on the home page lives here, from the headline to the footer.",
+  },
+  {
+    id: "korean",
+    target: [".a-kofield"],
+    optional: true,
+    title: "Korean writes itself",
+    text: "Just write the English and I’ll put it into Korean for you, right beside it. Prefer to write the Korean yourself? Tap “Type the Korean myself”.",
   },
   {
     id: "preview",
@@ -228,8 +240,9 @@ export const TOUR: TourStep[] = [
   {
     id: "bulb",
     target: ["[data-tour-bulb]"],
+    tap: "[data-tour-bulb]",
     title: "That’s everything!",
-    text: "Tap this bulb whenever you like to replay the tour, or to ask me how to do something. 화이팅!",
+    text: "Tap this bulb now, or any time, to ask me how to do something or to replay this tour. 화이팅!",
   },
 ];
 
@@ -238,7 +251,15 @@ const KEY = "atelier-tour";
 const DONE = "atelier-tour-done";
 export const TOUR_EVENT = "atelier-tour";
 
-export type TourState = { i: number; paths: Record<number, string> };
+/** `t`: a guidebook entry's "Show me how" walkthrough (lib/guide.ts); none means the full tour. */
+export type TourState = {
+  i: number;
+  paths: Record<number, string>;
+  min?: boolean;
+  t?: string;
+  /** when it started: a new start restarts the tour even if one is showing */
+  s?: number;
+};
 
 export function readTour(): TourState | null {
   try {
@@ -257,8 +278,14 @@ export function writeTour(s: TourState | null) {
   dispatchEvent(new Event(TOUR_EVENT));
 }
 
-export function startTour() {
-  writeTour({ i: 0, paths: {} });
+/** Start the full tour, or one guidebook entry's "Show me how" walkthrough. */
+export function startTour(guideId?: string) {
+  writeTour({ i: 0, paths: {}, s: Date.now(), ...(guideId ? { t: guideId } : {}) });
+}
+
+/** Stop a "Show me how" walkthrough (the full tour's done-flag is left alone). */
+export function stopTour() {
+  writeTour(null);
 }
 
 export function endTour() {

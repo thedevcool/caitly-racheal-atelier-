@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { answer, GUIDE } from "@/lib/guide";
+import { answer, CATS, GUIDE } from "@/lib/guide";
 import { TOUR } from "@/lib/tour";
 
 const root = path.join(__dirname, "../..");
@@ -47,11 +47,17 @@ describe("Umi's guidebook", () => {
     ["add my instagram", "socials"],
     ["replace the sample pictures", "replace"],
     ["make a word gold italic", "words"],
-    ["hide a room", "hide"],
+    ["hide a room", "hide-room"],
+    ["hide a piece", "hide"],
     ["add a new piece", "add-work"],
     ["I'm not getting the emails", "email"],
     ["show me the tour again", "tour"],
     ["Lumière Glow video", "video"],
+    ["how do I translate to korean", "korean"],
+    ["download a spreadsheet of enquiries", "csv"],
+    ["change the big picture at the top", "hero-picture"],
+    ["send clients a thank you email", "thanks-email"],
+    ["what does whatsapp show when I share my site", "google"],
   ])("answers %j with %s", (q, id) => {
     expect(answer(q)?.id).toBe(id);
   });
@@ -59,6 +65,33 @@ describe("Umi's guidebook", () => {
   it("admits when it doesn't know", () => {
     expect(answer("what's the weather")).toBeNull();
     expect(answer("   ")).toBeNull();
+  });
+
+  it("groups every topic, and offers Show me how and Take me there for tasks", () => {
+    const cats = new Set(CATS.map((c) => c.id));
+    for (const g of GUIDE) {
+      expect(cats.has(g.cat), g.id).toBe(true);
+      if (g.cat !== "help") {
+        expect(g.link, `${g.id} has Take me there`).toBeTruthy();
+        expect(g.how?.length, `${g.id} has Show me how`).toBeGreaterThan(0);
+      }
+    }
+    expect(GUIDE.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it("walkthroughs start on a real page and stay short", () => {
+    for (const g of GUIDE.filter((e) => e.how)) {
+      const how = g.how!;
+      expect(how[0].path, `${g.id} starts somewhere`).toMatch(/^\/admin/);
+      expect(new Set(how.map((s) => s.id)).size, `${g.id} step ids`).toBe(how.length);
+      expect(how.length, g.id).toBeLessThanOrEqual(6);
+      for (const s of how) {
+        if (s.path) expect(existsSync(path.join(root, pageFor(s.path))), `${g.id}: ${s.path}`).toBe(true);
+        expect(s.target?.length, `${g.id}/${s.id} points at something`).toBeGreaterThan(0);
+        expect(s.title.length, `${g.id}/${s.id}`).toBeLessThanOrEqual(40);
+        expect(s.text.length, `${g.id}/${s.id}`).toBeLessThanOrEqual(220);
+      }
+    }
   });
 
   it("links only to admin pages that exist", () => {

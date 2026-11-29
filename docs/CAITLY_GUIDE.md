@@ -68,6 +68,7 @@ To **reorder**, drag the dotted handle, or use the ↑ ↓ arrows. To **hide** s
 **Words** holds everything on the home page: the hero, the statement, the commission section and the footer.
 
 - Put **stars around a word** to make it gold italic: `I breathe *life* into brands.`
+- **Korean lines write themselves.** Just write the English; the Korean appears beside it and is saved with it. Room and package Korean names follow their English names. Prefer your own Korean? Tap **Type the Korean myself**.
 - **"The page assembling itself"**: the two short lines shown at the bottom of the screen while a page
   composes itself (it plays every time someone opens a page) ("Rebranding this page, live", then "Now imagine it's your brand").
   Keep them short; they show on phones too.

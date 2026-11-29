@@ -51,9 +51,9 @@ export function AdminHelp() {
             setOpen(false);
             bulb.current?.focus();
           }}
-          onTour={() => {
+          onTour={(guideId) => {
             setOpen(false);
-            startTour();
+            startTour(guideId);
           }}
         />
       )}
