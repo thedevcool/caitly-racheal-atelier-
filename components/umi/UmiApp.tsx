@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { umiPushKey, umiPushSubscribe, umiPushUnsubscribe } from "@/app/admin/actions/umi";
 import {
   deleteUmiChat,
   listUmiChats,
@@ -20,6 +21,12 @@ const GuideChat = dynamic(() => import("@/components/tour/GuideChat"), { ssr: fa
 export const CAITLYGEN_URL = "https://caitlygen.getojaa.com";
 
 const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+
+/** A push key (base64url) as bytes: every browser accepts this form */
+function bytes(b64: string) {
+  const s = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
 
 /** Her chats under Today, Yesterday, This week and Earlier, like the big chat apps */
 function groups(chats: ChatSummary[]): [string, ChatSummary[]][] {
@@ -66,6 +73,43 @@ export function UmiApp({
       if (saved === "night" || saved === "day") setLook(saved);
     } catch {}
   }, []);
+  // Notifications: "Umi replied" when she isn't looking at the app
+  const [alerts, setAlerts] = useState<"unsupported" | "off" | "on" | "blocked" | "working">("off");
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+      return setAlerts("unsupported");
+    if (Notification.permission === "denied") return setAlerts("blocked");
+    navigator.serviceWorker.ready
+      .then((r) => r.pushManager.getSubscription())
+      .then((sub) => setAlerts(sub ? "on" : "off"))
+      .catch(() => {});
+  }, []);
+  const toggleAlerts = async () => {
+    if (alerts === "unsupported" || alerts === "blocked" || alerts === "working") return;
+    const was = alerts;
+    setAlerts("working");
+    try {
+      const reg = await navigator.serviceWorker.register("/umi-sw.js", { scope: "/admin/" });
+      await navigator.serviceWorker.ready;
+      const current = await reg.pushManager.getSubscription();
+      if (was === "on") {
+        if (current) {
+          await umiPushUnsubscribe(current.endpoint);
+          await current.unsubscribe();
+        }
+        return setAlerts("off");
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") return setAlerts(permission === "denied" ? "blocked" : "off");
+      const key = await umiPushKey();
+      const sub =
+        current ??
+        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }));
+      setAlerts((await umiPushSubscribe(sub.toJSON())) ? "on" : "off");
+    } catch {
+      setAlerts(was);
+    }
+  };
   const chooseLook = () => {
     const next = look === "auto" ? "night" : look === "night" ? "day" : "auto";
     setLook(next);
@@ -200,6 +244,35 @@ export function UmiApp({
                 <b>CaitlyGen ↗</b>
                 <span>Your AI UGC studio</span>
               </a>
+              <button
+                type="button"
+                role="menuitem"
+                className="ua-item"
+                onClick={() => void toggleAlerts()}
+                disabled={alerts === "working"}
+              >
+                <b>
+                  Notifications:{" "}
+                  {alerts === "on"
+                    ? "On"
+                    : alerts === "working"
+                      ? "…"
+                      : alerts === "blocked"
+                        ? "Blocked"
+                        : alerts === "unsupported"
+                          ? "Not available here"
+                          : "Off"}
+                </b>
+                <span>
+                  {alerts === "on"
+                    ? "I’ll tell you when I reply while you’re away. Tap to turn off"
+                    : alerts === "blocked"
+                      ? "Allow notifications for this site in your phone’s settings"
+                      : alerts === "unsupported"
+                        ? "On iPhone, add Umi to your Home Screen first, then open it from there"
+                        : "Get told when I reply while you’re away"}
+                </span>
+              </button>
               <button type="button" role="menuitem" className="ua-item" onClick={chooseLook}>
                 <b>Appearance: {look === "auto" ? "Match my phone" : look === "night" ? "Night" : "Day"}</b>
                 <span>Tap to switch between Match my phone, Night and Day</span>

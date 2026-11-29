@@ -15,6 +15,7 @@ import {
   type Picture,
   type StudioLink,
 } from "@/app/admin/actions/umi";
+import type { Source } from "@/lib/umiClaude";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
@@ -51,6 +52,10 @@ type Msg = {
   studio?: StudioLink[];
   /** pictures Umi made to show her */
   pictures?: Picture[];
+  /** pages Claude searched and read for this answer */
+  sources?: Source[];
+  /** already saved to the chat's history (not saved again) */
+  persisted?: boolean;
   /** a question that failed, to try again */
   retry?: { text: string; files?: Shared[] };
   /** a reply that just arrived: its words appear one after another */
@@ -146,7 +151,9 @@ export default function GuideChat({
   // App: save new messages to this chat's history (her first message starts the chat)
   useEffect(() => {
     if (!app || typing) return;
-    const fresh = msgs.slice(saved.current);
+    // her questions and Umi's replies are saved as they happen (askFree, and the server)
+    const fresh = msgs.slice(saved.current).filter((m) => !m.persisted);
+    saved.current = msgs.length;
     if (!fresh.length) return;
     saved.current = msgs.length;
     saving.current = saving.current.then(async () => {
@@ -287,7 +294,25 @@ export default function GuideChat({
     }
     setMsgs((m) => [...m, mine]);
     setTyping(true);
-    const reply = await askUmiAction(history, { voice: o.voice, auto: o.auto }).catch((e: unknown) => {
+    // App: her question is saved first, so Umi can save its reply to the same
+    // chat on the server (and notify her) even if she leaves the app meanwhile
+    if (app) {
+      mine.persisted = true;
+      const job = saving.current.then(() =>
+        saveUmiMessages(chatId.current, [toSaved(mine)]).catch(() => null),
+      );
+      saving.current = job;
+      const id = await job;
+      if (id && id !== chatId.current) {
+        chatId.current = id;
+        app.onChat?.(id);
+      }
+    }
+    const reply = await askUmiAction(history, {
+      voice: o.voice,
+      auto: o.auto,
+      chatId: app ? chatId.current : null,
+    }).catch((e: unknown) => {
       // the app opened from the phone's copy of an older version: load the new one
       if (/Server Action/i.test(String(e))) location.reload();
       return null;
@@ -322,6 +347,8 @@ export default function GuideChat({
         problems: reply.problems,
         studio: reply.studio?.length ? reply.studio : undefined,
         pictures: reply.pictures?.length ? reply.pictures : undefined,
+        sources: reply.sources?.length ? reply.sources : undefined,
+        persisted: reply.saved === true,
       },
     ]);
     return reply.text;
@@ -542,12 +569,38 @@ export default function GuideChat({
               {/* the rest (cards, snaps, links) appears once the words have */}
               {!m.fresh && (
                 <>
-                  {m.pictures?.map((pic) => (
-                    <a key={pic.id} className="sg-made" href={pic.src} target="_blank" rel="noopener">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={pic.src} alt={pic.alt || "A picture Umi made"} />
-                    </a>
-                  ))}
+                  {m.pictures?.map((pic) =>
+                    pic.was ? (
+                      <figure key={pic.id} className="sg-compare">
+                        <a href={pic.was} target="_blank" rel="noopener" className="is-before">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={pic.was} alt="Before" />
+                          <span>Before</span>
+                        </a>
+                        <a href={pic.src} target="_blank" rel="noopener" className="is-after">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={pic.src} alt={pic.alt || "Enhanced"} />
+                          <span>After</span>
+                        </a>
+                      </figure>
+                    ) : (
+                      <a key={pic.id} className="sg-made" href={pic.src} target="_blank" rel="noopener">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={pic.src} alt={pic.alt || "A picture Umi made"} />
+                      </a>
+                    ),
+                  )}
+                  {!!m.sources?.length && (
+                    <div className="sg-sources" aria-label="Sources">
+                      <span className="sg-sources-label">Sources</span>
+                      {m.sources.map((src, k) => (
+                        <a key={src.url} href={src.url} target="_blank" rel="noopener noreferrer">
+                          <b>{k + 1}</b>
+                          {src.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   {m.retry && (
                     <div className="sg-acts">
                       <button
@@ -1273,6 +1326,7 @@ function toSaved(m: Msg): SavedMessage {
   if (m.memoryId) data.memoryId = m.memoryId;
   if (m.studio?.length) data.studio = m.studio;
   if (m.pictures?.length) data.pictures = m.pictures;
+  if (m.sources?.length) data.sources = m.sources;
   if (m.news) data.news = m.news;
   // her files, without what Umi looked at (the thumbnail is enough later)
   if (m.files?.length) data.files = m.files.map((f) => ({ ...f, eye: undefined }));
@@ -1301,6 +1355,7 @@ function fromSaved(m: SavedMessage, id: number): Msg {
     memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
     studio: Array.isArray(d.studio) ? (d.studio as StudioLink[]) : undefined,
     pictures: Array.isArray(d.pictures) ? (d.pictures as Picture[]) : undefined,
+    sources: Array.isArray(d.sources) ? (d.sources as Source[]) : undefined,
     news:
       d.news && typeof d.news === "object" && typeof (d.news as { videoId?: unknown }).videoId === "string"
         ? (d.news as Msg["news"])

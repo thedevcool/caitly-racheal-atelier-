@@ -10,7 +10,7 @@
  *   last copy (or the Umi app) when there's no internet.
  * - Nothing she sends is ever stored here, and signing out clears the pages.
  */
-const VERSION = "umi-v1";
+const VERSION = "umi-v2";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const APP = "/admin/chat";
@@ -127,6 +127,46 @@ self.addEventListener("fetch", (event) => {
         if (hit) return hit;
         return isPage ? offlinePage() : Response.error();
       }
+    })(),
+  );
+});
+
+/* ---------- "Umi replied": a notification when she isn't looking ---------- */
+self.addEventListener("push", (event) => {
+  let n = {};
+  try {
+    n = event.data ? event.data.json() : {};
+  } catch {}
+  event.waitUntil(
+    (async () => {
+      // She's looking at the app already: the reply is right there, no notification
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (open.some((c) => c.visibilityState === "visible" && new URL(c.url).pathname.startsWith("/admin")))
+        return;
+      await self.registration.showNotification(n.title || "Umi", {
+        body: n.body || "Your answer is ready.",
+        icon: "/umi/umi-192.png",
+        badge: "/umi/umi-192.png",
+        tag: n.tag || "umi",
+        renotify: true,
+        data: { url: n.url || APP },
+      });
+    })(),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || APP, self.location.origin);
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const app = open.find((c) => new URL(c.url).pathname.startsWith("/admin"));
+      if (app) {
+        await app.focus();
+        return app.navigate(url.href).catch(() => self.clients.openWindow(url.href));
+      }
+      return self.clients.openWindow(url.href);
     })(),
   );
 });

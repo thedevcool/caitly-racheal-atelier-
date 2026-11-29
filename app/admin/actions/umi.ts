@@ -8,6 +8,9 @@ import { ACTION_WORDS, targetOf, type Proposal, type UmiChange } from "@/lib/umi
 import { headers } from "next/headers";
 import { askClaude, claudeOn } from "@/lib/umiClaude";
 import { canHear, canSpeak } from "@/lib/umiVoice";
+import { enhance } from "@/lib/umiEnhance";
+import { notify, publicKey, validSubscription } from "@/lib/umiPush";
+import type { Source } from "@/lib/umiClaude";
 import { createHash } from "node:crypto";
 import { CAITLYGEN_URL, CG_TOOLS, cgCall, cgOn, cgToolGuide, type CgTool } from "@/lib/caitlygen";
 import { importVideo, pollUpdates, studioUrl, takeNews } from "@/lib/umiStudio";
@@ -40,11 +43,16 @@ export type UmiAnswer = {
   problems?: string[];
   /** what Umi did in CaitlyGen (a draft sent, a video read), with links to open it there */
   studio?: StudioLink[];
-  /** pictures Umi made just to show her (saved in her media, so she can use one later) */
+  /** pictures Umi made or enhanced to show her (saved in her media, so she can use one later) */
   pictures?: Picture[];
+  /** the pages Claude searched and read */
+  sources?: Source[];
+  /** already saved to the app's chat on the server */
+  saved?: boolean;
 };
 
-export type Picture = { id: string; src: string; alt: string };
+/** `was`: the original, for an enhanced photo's before → after */
+export type Picture = { id: string; src: string; alt: string; was?: string };
 
 export type StudioLink = {
   videoId: string;
@@ -155,10 +163,67 @@ export async function umiStudioNews() {
  */
 export async function askUmiAction(
   history: ChatTurn[],
-  /** `auto`: apply what she asks for straight away (she can Undo); otherwise she taps Apply */
-  opts: { voice?: boolean; auto?: boolean } = {},
+  /**
+   * `auto`: apply what she asks for straight away (she can Undo); otherwise she taps Apply.
+   * `chatId`: the Umi app's chat. The reply is saved to it here, on the server, and she
+   * gets a notification, so nothing is lost if she leaves the app while Umi works.
+   */
+  opts: { voice?: boolean; auto?: boolean; chatId?: string | null } = {},
 ): Promise<UmiAnswer | null> {
   await requireAdmin();
+  const answer = await answerUmi(history, opts);
+  const chatId = typeof opts.chatId === "string" && opts.chatId ? opts.chatId : null;
+  if (!answer || !chatId || !(await db.umiChat.findUnique({ where: { id: chatId }, select: { id: true } })))
+    return answer;
+  // the reply as the app keeps it (GuideChat's toSaved), saved straight away
+  const data: Record<string, unknown> = { ai: answer.by !== "umi" || !!answer.memoryId };
+  if (answer.topic && !answer.proposals?.length) data.acts = answer.topic;
+  if (answer.proposals?.length) data.proposals = answer.proposals;
+  if (answer.problems?.length) data.problems = answer.problems;
+  if (answer.memoryId) data.memoryId = answer.memoryId;
+  if (answer.studio?.length) data.studio = answer.studio;
+  if (answer.pictures?.length) data.pictures = answer.pictures;
+  if (answer.sources?.length) data.sources = answer.sources;
+  await db.$transaction([
+    db.umiMessage.create({
+      data: { chatId, from: "umi", text: answer.text, data: JSON.parse(JSON.stringify(data)) },
+    }),
+    db.umiChat.update({ where: { id: chatId }, data: { updatedAt: new Date() } }),
+  ]);
+  // "Umi replied": shown only when she isn't looking at the app (public/umi-sw.js decides)
+  await notify({
+    title: "Umi replied ✦",
+    body: answer.text.replace(/\s+/g, " ").trim() || "Your answer is ready.",
+    url: `/admin/chat?c=${chatId}`,
+    tag: chatId,
+  });
+  return { ...answer, saved: true };
+}
+
+/** Turn notifications on for this device (she allowed them in the browser) */
+export async function umiPushKey(): Promise<string> {
+  await requireAdmin();
+  return publicKey();
+}
+export async function umiPushSubscribe(sub: unknown): Promise<boolean> {
+  await requireAdmin();
+  if (!validSubscription(sub)) return false;
+  await db.umiPush.upsert({
+    where: { endpoint: sub.endpoint },
+    create: { endpoint: sub.endpoint, keys: { ...sub.keys } },
+    update: { keys: { ...sub.keys } },
+  });
+  return true;
+}
+export async function umiPushUnsubscribe(endpoint: string): Promise<void> {
+  await requireAdmin();
+  if (typeof endpoint === "string") await db.umiPush.deleteMany({ where: { endpoint } });
+}
+
+async function answerUmi(
+  history: ChatTurn[],
+  opts: { voice?: boolean; auto?: boolean } = {},
+): Promise<UmiAnswer | null> {
   const started = Date.now();
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
   const all: ChatTurn[] = history
@@ -335,11 +400,22 @@ export async function askUmiAction(
       }
       if (changed) publish();
     }
+    // photos she asked Umi to enhance: developed in the darkroom, shown before → after
+    for (const e of out.enhance ?? []) {
+      if (Date.now() - started > 200_000) break;
+      try {
+        const done = await enhance(e.media, e.look);
+        pictures.push({ id: done.id, src: done.src, alt: done.alt, was: done.was });
+      } catch (err) {
+        problems.push(err instanceof Error ? err.message : "I couldn’t enhance that photo.");
+      }
+    }
     // Umi learns every clear answer, above all Claude's: they teach the free models later
     let memoryId: string | undefined;
     if (
       !seeing &&
       !opts.voice &&
+      !out.sources?.length && // looked up today: may not hold tomorrow
       convo === turns && // answers from the studio's data aren't reusable
       learnable(last.text, earlier) &&
       (out.by === "claude" || !doing)
@@ -356,6 +432,7 @@ export async function askUmiAction(
       memoryId = saved.id;
       await prune();
     }
+    const sources = out.sources?.length ? out.sources : undefined;
     if (proposals.length || problems.length || doing || pictures.length)
       return {
         text: out.text,
@@ -366,8 +443,9 @@ export async function askUmiAction(
         memoryId,
         studio,
         pictures,
+        sources,
       };
-    return { text: out.text, topic: out.topic, by: out.by, memoryId, studio, pictures };
+    return { text: out.text, topic: out.topic, by: out.by, memoryId, studio, pictures, sources };
   }
 
   // 3. Every AI is unavailable: Umi's own model answers from what it has learned

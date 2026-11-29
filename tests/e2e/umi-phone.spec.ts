@@ -41,6 +41,7 @@ test("on a phone, nothing but the message box brings the keyboard up", async ({ 
   await page.getByRole("menuitem", { name: /Appearance/ }).click();
   await page.getByRole("menuitem", { name: /Appearance/ }).click();
   await page.getByRole("menuitem", { name: /Appearance/ }).click(); // back to Match my phone
+  await expect(page.getByRole("menuitem", { name: /Notifications/ })).toBeVisible();
   expect(await typing(page)).toBe(false);
   await page.mouse.click(200, 400);
   await expect(page.getByRole("menu")).toBeHidden();

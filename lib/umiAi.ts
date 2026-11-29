@@ -13,7 +13,7 @@
  * the chat is ever sent (no visitor data, no enquiries).
  */
 import { GUIDE } from "./guide";
-import { askClaude, askClaudeAboutImage, claudeOn } from "./umiClaude";
+import { askClaude, askClaudeAboutImage, claudeOn, type Source } from "./umiClaude";
 
 /**
  * `images`: what Umi sees of the photos (or a video's frame) she shared with
@@ -34,6 +34,10 @@ export type UmiReply = {
   changes: unknown[];
   images: unknown[];
   studio?: { tool: string; args: Record<string, unknown> }[];
+  /** pictures she shared, to enhance: [{media, look}] */
+  enhance?: { media: string; look: string }[];
+  /** pages Claude searched and read for this answer */
+  sources?: Source[];
 };
 export type Provider = { id: Exclude<ProviderId, "claude">; base: string; key: string; model: string };
 
@@ -116,7 +120,9 @@ She can share photos and videos with you (tap the picture button beside the mess
 - As her hero picture, commission picture or sharing picture (photos only): {"kind":"image","use":"hero"|"contact"|"share","media":"<media id>"}.
 If she wants to add work but hasn't shared the file yet, ask her to tap the picture button and pick it. Never say you can't add work or pictures to her site.
 
-Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": []}
+You can also improve photos she shares (brighter, warmer, crisper, cleaner colour, larger for her site): when she asks to enhance, fix, brighten or improve one, add to "enhance": [{"media": "<media id>", "look": "natural" | "bright" | "warm" | "crisp" | "portrait"}] ("natural" if she doesn't say). It's careful photo editing (light, colour, sharpness and size), not repainting: say so if she wants something it can't do, like removing a background.
+
+Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": [], "enhance": []}
 
 Guidebook:
 ${knowledge()}`;
@@ -134,6 +140,7 @@ export function parseReply(raw: string): UmiReply | null {
         changes?: unknown;
         images?: unknown;
         studio?: unknown;
+        enhance?: unknown;
       };
       if (typeof o.reply === "string" && o.reply.trim()) {
         const topic = typeof o.topic === "string" && ids.has(o.topic) ? o.topic : null;
@@ -152,7 +159,21 @@ export function parseReply(raw: string): UmiReply | null {
                 ? (x.args as Record<string, unknown>)
                 : {},
           }));
-        return { text: tidy(o.reply), topic, changes, images, ...(studio.length ? { studio } : {}) };
+        const enhance = (Array.isArray(o.enhance) ? o.enhance : [])
+          .filter(
+            (x): x is { media: string; look?: unknown } =>
+              !!x && typeof x === "object" && typeof (x as { media?: unknown }).media === "string",
+          )
+          .slice(0, 4)
+          .map((x) => ({ media: x.media, look: typeof x.look === "string" ? x.look : "natural" }));
+        return {
+          text: tidy(o.reply),
+          topic,
+          changes,
+          images,
+          ...(studio.length ? { studio } : {}),
+          ...(enhance.length ? { enhance } : {}),
+        };
       }
     } catch {}
   }
@@ -192,6 +213,9 @@ How to use them:
 - Never pretend a draft exists until create_draft has returned. You can't write scripts, render or spend in CaitlyGen: she does that in the studio. Say so kindly if she asks.
 - Use list_videos, search_videos, get_video, get_playbook and get_portfolio_summary to answer questions about her videos and what works for her.
 - When a video is finished and she wants it on her site, call add_to_portfolio.`;
+
+export const WEB_NOTE =
+  "You can search the web and read pages. Use them whenever the answer depends on facts you might not know or that change: trends, prices, competitors, brands, products, news, platform rules, ideas backed by examples, or when she asks you to research or look something up. For research, search several angles and read the best sources before answering, then give a clear, practical summary. Mention your sources by name in the reply; their links are shown under it. Don't search for things you already know well or for changes to her site.";
 
 export const AUTO_NOTE =
   'When she asks you to change something, it is applied to her site straight away (each card has Undo). In "reply", say in the past tense what you changed, then ask her to check it in the snap below (or open it) and tell you if it\'s perfect or needs a tweak. If you offer alternatives for the same thing, put your favourite first: that one is applied, the others are shown for her to switch to. When she asks for a tweak, change it again from the site as it is now. When she says undo or put it back, set the value it had before (her chat shows each change as before → after).';
@@ -288,9 +312,12 @@ export async function rotate(
     const context = [site ? `Her site right now:\n${JSON.stringify(site)}` : "", note]
       .filter(Boolean)
       .join("\n\n");
+    const sources: Source[] = [];
     const raw = await askClaude({
       system: SYSTEM,
-      context: context || undefined,
+      web: true,
+      sources,
+      context: [context, WEB_NOTE].filter(Boolean).join("\n\n"),
       effort: site || pic >= 0 ? "medium" : "low",
       // thinking shares this budget: room for it and a long answer (an answer cut off is thrown away)
       maxTokens: site || pic >= 0 ? 16000 : 10000,
@@ -317,7 +344,7 @@ export async function rotate(
       }),
     });
     const out = raw ? parseReply(raw) : null;
-    if (out) return { ...out, by: "claude" };
+    if (out) return { ...out, by: "claude", ...(sources.length ? { sources: sources.slice(0, 6) } : {}) };
   }
   for (const p of list) {
     const out = await askProvider(p, history, site, examples, extras);
