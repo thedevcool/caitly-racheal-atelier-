@@ -962,6 +962,17 @@
   font-weight: 600;
 }
 
+/* A new reply's words, fading in one after another */
+.sg-w {
+  animation: sg-word 0.45s ease-out both;
+}
+@keyframes sg-word {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
 /* Calm under reduced motion: everything simply appears, Umi rests */
 @media (prefers-reduced-motion: reduce) {
   .st *,

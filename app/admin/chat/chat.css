@@ -773,3 +773,19 @@
     transition: none !important;
   }
 }
+
+/* Like the big chat apps: Umi's replies use the full width, no bubble; her own
+   messages stay as bubbles on the right */
+.sg.is-app .sg-msg.from-umi {
+  align-self: stretch;
+  max-width: none;
+  padding: 4px 2px;
+  background: none;
+  border-radius: 0;
+  font-size: 16px;
+  line-height: 1.65;
+}
+.sg.is-app .sg-msg.from-you {
+  max-width: 82%;
+  font-size: 16px;
+}

@@ -159,7 +159,7 @@ const tidy = (s: string) =>
     .replace(/\*\*(.+?)\*\*/g, "$1") // no markdown bold in the bubble
     .replace(/^#+\s*/gm, "")
     .trim()
-    .slice(0, 1200);
+    .slice(0, 8000); // long answers (steps, scripts) come through whole
 
 /** Ask one provider. Null when it can't answer (no quota, error, timeout, garbled reply). */
 /** A past answer of Claude's, shown to a free model as an example to follow */
