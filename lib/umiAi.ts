@@ -15,8 +15,16 @@
 import { GUIDE } from "./guide";
 import { askClaude, askClaudeAboutImage, claudeOn } from "./umiClaude";
 
-/** `image`: a picture she shared with this message (a data URL, JPEG/PNG/WebP) */
-export type ChatTurn = { from: "you" | "umi"; text: string; image?: string };
+/**
+ * `images`: what Umi sees of the photos (or a video's frame) she shared with
+ * this message (JPEG data URLs); `media`: those files, saved to her media.
+ */
+export type ChatTurn = {
+  from: "you" | "umi";
+  text: string;
+  images?: string[];
+  media?: { id: string; name?: string; poster?: string }[];
+};
 export type ProviderId = "claude" | "gemini" | "groq" | "openrouter";
 /** `images`: pictures Umi wants painted (Claude art-directs; lib/umiImage.ts paints them) */
 export type UmiReply = { text: string; topic: string | null; changes: unknown[]; images: unknown[] };
@@ -86,10 +94,15 @@ When she asks you to write or improve something, offer up to 3 alternative chang
 Never invent prices, clients or results: if she hasn't said a price, ask her. You can't delete anything. In "reply", say briefly what you prepared and that she can tap Apply.
 
 You can also create new pictures for her site. When she asks for an image (a new hero picture, a background for her commission form, a picture shown when her site is shared, or an image for a piece), add one entry to "images":
-{"use": "hero" | "contact" | "share" | "work:<id>", "prompt": "...", "alt": "...", "aspect": "16:9" | "4:5" | "1:1" | "9:16"}
+{"use": "hero" | "contact" | "share" | "work:<id>" | "new:<room slug>", "prompt": "...", "alt": "...", "aspect": "16:9" | "4:5" | "1:1" | "9:16", "title": "...", "category": "..."}
+("new:<room slug>" paints a brand-new piece for that room, with that title and category.)
 Write "prompt" as an art director: subject, composition, light, palette, texture and mood, in her brand's style (editorial, luxurious, soft champagne, ivory and ink tones, silk and light, quiet Korean elegance) unless she asks otherwise. Never put words, letters, logos or real people's faces in the picture. "alt" is one plain sentence describing it. The picture is painted for her to look at first, and only goes on the site when she taps Apply.
 
-She can also share a picture with you (a photo, a screenshot, a design, a product, an outfit, anything). Look at it carefully and talk about it with her: what you see, ideas, feedback, captions, how it could work for her brand or a UGC video. If she asks to put the picture she shared on her site and you are given its media id, use {"kind":"image","use":"hero"|"contact"|"share"|"work:<id>","media":"<that id>"} in "changes".
+She can share photos and videos with you (tap the picture button beside the message box): her work, a screenshot, a design, a product, anything. Look carefully and talk about them with her: what you see, feedback, ideas, captions, how it could work for her brand or a UGC video. Each file she shares is already saved to her media, and you're told its media id. When she asks, put them on her site:
+- A new piece in a room (her portfolio): {"kind":"newWork","room":"<slug>","media":"<media id>","poster":"<poster id, for a video>","title":"...","category":"...","hook":"...","description":"...","externalUrl":"https://...","featured":false}. Write a short elegant title (and a category and hook from what you see) unless she gives them. Pick the room from what it is: UGC and video ads → the Screening Room; Etsy designs and printables → the Shopfront; websites → the Studio; research → the Library (use the slugs in "Her site right now"). One change per file, up to 3 at once; for more, add 3 and tell her to send the rest next.
+- In place of a piece's picture or video: {"kind":"image","use":"work:<id>","media":"<media id>","poster":"<poster id, for a video>"}.
+- As her hero picture, commission picture or sharing picture (photos only): {"kind":"image","use":"hero"|"contact"|"share","media":"<media id>"}.
+If she wants to add work but hasn't shared the file yet, ask her to tap the picture button and pick it. Never say you can't add work or pictures to her site.
 
 Reply ONLY with JSON: {"reply": "...", "topic": "id-or-null", "changes": [], "images": []}
 
@@ -132,7 +145,7 @@ const examplesNote = (examples: Example[]) =>
     .join("\n\n")}`;
 
 /** Extra instructions for this one question (she's talking by voice, she shared a picture) */
-export type AskExtras = { voice?: boolean; mediaId?: string };
+export type AskExtras = { voice?: boolean; files?: string };
 
 export const VOICE_NOTE =
   "She is talking to you out loud, and your reply will be spoken in a calm, soothing voice. Answer like a gentle conversation: one to three short sentences, no lists, no symbols, no emoji, unless she asks for something long. Changes and pictures still work as usual.";
@@ -140,20 +153,23 @@ export const VOICE_NOTE =
 const extrasNote = (x: AskExtras) =>
   [
     x.voice ? VOICE_NOTE : "",
-    x.mediaId ? `The picture she shared is saved on her site as media id "${x.mediaId}".` : "",
+    x.files
+      ? `Files she has shared in this chat (saved to her media, not on any page yet unless she asked):\n${x.files}`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
 
-/** Only the latest picture is sent (one is plenty, and it keeps requests small) */
+/** Only the latest message's pictures are sent (it keeps requests small) */
 export function lastImage(history: ChatTurn[]): number {
-  for (let i = history.length - 1; i >= 0; i--) if (history[i].from === "you" && history[i].image) return i;
+  for (let i = history.length - 1; i >= 0; i--)
+    if (history[i].from === "you" && history[i].images?.length) return i;
   return -1;
 }
 
 const IMAGE_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 export const isImage = (s: unknown): s is string =>
-  typeof s === "string" && s.length < 4_000_000 && IMAGE_URL.test(s);
+  typeof s === "string" && s.length < 2_000_000 && IMAGE_URL.test(s);
 
 /** Providers that can see pictures (Groq's model can't) */
 export const SEES = new Set<ProviderId>(["claude", "gemini", "openrouter"]);
@@ -179,8 +195,8 @@ export async function askProvider(
       content:
         i === pic
           ? [
-              { type: "text", text: t.text.slice(0, 1500) || "Here’s a picture." },
-              { type: "image_url", image_url: { url: t.image } },
+              { type: "text", text: t.text.slice(0, 1500) || "Here’s what I’m sharing." },
+              ...t.images!.map((url) => ({ type: "image_url", image_url: { url } })),
             ]
           : t.text.slice(0, 1500),
     })),
@@ -229,21 +245,21 @@ export async function rotate(
       context: context || undefined,
       effort: site || pic >= 0 ? "medium" : "low",
       messages: turns.map((t, i) => {
-        const m = i === pic ? t.image!.match(IMAGE_URL) : null;
+        const pics = i === pic ? t.images!.map((u) => u.match(IMAGE_URL)).filter((m) => !!m) : [];
         return t.from === "you"
           ? {
               role: "user" as const,
-              content: m
+              content: pics.length
                 ? [
-                    {
+                    ...pics.map((m) => ({
                       type: "image" as const,
                       source: {
                         type: "base64" as const,
                         media_type: m[1] as "image/jpeg" | "image/png" | "image/webp",
                         data: m[2],
                       },
-                    },
-                    { type: "text" as const, text: t.text.slice(0, 1500) || "Here’s a picture." },
+                    })),
+                    { type: "text" as const, text: t.text.slice(0, 1500) || "Here’s what I’m sharing." },
                   ]
                 : t.text.slice(0, 1500),
             }

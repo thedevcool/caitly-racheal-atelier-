@@ -648,91 +648,9 @@
   }
 }
 
-/* ---------- Pictures and voice in the chat ---------- */
-.sg-ask.has-tools {
-  gap: 6px;
-  align-items: center;
-}
-.sg-ask .sg-tool {
-  flex: none;
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: #1a1715;
-  border: 1px solid rgba(26, 23, 21, 0.16);
-}
-.sg-ask .sg-tool svg,
-.sg-ask .sg-voice svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.sg-ask .sg-tool.is-on {
-  background: #8a3b2e;
-  border-color: #8a3b2e;
-  color: #fff;
-  animation: sg-rec 1.4s ease-in-out infinite;
-}
-@keyframes sg-rec {
-  50% {
-    box-shadow: 0 0 0 7px rgba(138, 59, 46, 0.18);
-  }
-}
-.sg-ask .sg-voice {
-  display: grid;
-  place-items: center;
-  background: #1a1715;
-  color: #d4b47a;
-}
-.sg-attach {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px 0;
+/* Picture and mic buttons: components/tour/tour.css (the bulb chat has them too) */
+.sg.is-app .sg-attach {
   background: #f6f1e8;
-}
-.sg-attach .sg-note {
-  margin: 0 !important;
-}
-.sg-attach-pic {
-  position: relative;
-  flex: none;
-}
-.sg-attach-pic img {
-  display: block;
-  width: 64px;
-  height: 64px;
-  object-fit: cover;
-  border-radius: 12px;
-  border: 1px solid rgba(26, 23, 21, 0.14);
-}
-.sg-attach-pic button {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 0;
-  background: #1a1715;
-  color: #fff;
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-.sg-shared {
-  display: block;
-  max-width: min(260px, 100%);
-  max-height: 320px;
-  border-radius: 14px;
-  object-fit: cover;
-}
-.sg-shared + .sg-text {
-  margin-top: 8px;
 }
 
 /* Voice chat: Umi listens and answers out loud */

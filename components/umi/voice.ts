@@ -1,54 +1,14 @@
 "use client";
 
 /**
- * The Umi app's eyes, ears and voice, in the browser.
+ * The Umi app's ears and voice, in the browser (pictures: ./files.ts).
  *
- * - shrinkImage: any picture she picks (photo, screenshot, HEIC on iPhone…)
- *   becomes a JPEG small enough to send, plus a thumbnail for her history.
  * - listen: records her until she stops talking (or taps), then the server
  *   writes it down (Groq/Gemini). Without those, the browser's own speech
  *   recognition listens instead, where it has one.
  * - say: Umi's calm voice from the server (Gemini), or the device's own
  *   gentlest voice, read slowly.
  */
-
-/* ---------- Pictures ---------- */
-
-async function draw(file: Blob, max: number, quality: number): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = "async";
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.max(1, Math.round(img.naturalWidth * scale));
-    const h = Math.max(1, Math.round(img.naturalHeight * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#fff"; // transparent PNGs get a white background, not black
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
-    return canvas.toDataURL("image/jpeg", quality);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-/** `full` is sent to Umi (up to 1600px), `thumb` is kept in her chat history. Null: not a picture. */
-export async function shrinkImage(file: File): Promise<{ full: string; thumb: string } | null> {
-  if (!file.type.startsWith("image/") && !/\.(heic|heif)$/i.test(file.name)) return null;
-  try {
-    let full = await draw(file, 1600, 0.82);
-    // keep well within what a request can carry
-    if (full.length > 2_600_000) full = await draw(file, 1200, 0.72);
-    return { full, thumb: await draw(file, 640, 0.72) };
-  } catch {
-    return null;
-  }
-}
 
 /* ---------- Listening ---------- */
 

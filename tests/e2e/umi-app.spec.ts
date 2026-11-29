@@ -66,6 +66,10 @@ test("the microphone and voice chat show only where they can work", async ({ pag
   await expect(page.getByRole("button", { name: "Add a picture" })).toBeVisible();
   // CI has no AI keys, so there's nobody to talk to yet: no voice chat button
   await expect(page.getByRole("button", { name: "Voice chat with Umi" })).toHaveCount(0);
+  // the bulb's chat in the admin can take pictures too
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Open your guide" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Add a picture" })).toBeVisible();
 });
 
 test("Tools: My Portfolio opens the admin, CaitlyGen opens her studio", async ({ page }) => {

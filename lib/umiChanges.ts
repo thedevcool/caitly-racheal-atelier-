@@ -1,7 +1,8 @@
 /**
  * What Umi may change on Caitly's behalf: a short, safe list. Umi only ever
  * proposes; nothing is saved until she taps Apply, and every change can be
- * undone. Nothing here can delete, or touch passwords, keys or images.
+ * undone. Nothing here can delete (except Undo removing a piece Umi just
+ * added), or touch passwords or keys.
  * (Types and limits only, so the chat can share them; the server applies them
  * in lib/umiApply.ts with the same rules as the admin forms.)
  */
@@ -102,6 +103,24 @@ export const Change = z.discriminatedUnion("kind", [
     media: z.string(),
     /** a video piece's poster, restored by Undo */
     poster: z.string().nullable().optional(),
+  }),
+  z.object({
+    /** a new piece of work in a room, from a file she shared (or a picture Umi painted) */
+    kind: z.literal("newWork"),
+    room: z.string(),
+    media: z.string(),
+    poster: z.string().nullable().optional(),
+    title: z.string(),
+    category: z.string().nullable().optional(),
+    hook: z.string().nullable().optional(),
+    description: z.string().nullable().optional(),
+    externalUrl: z.string().nullable().optional(),
+    featured: z.boolean().optional(),
+  }),
+  z.object({
+    /** Undo for newWork only: removes a piece Umi added (never anything else) */
+    kind: z.literal("unaddWork"),
+    work: z.string(),
   }),
   z.object({
     kind: z.literal("testimonial"),

@@ -19,7 +19,7 @@ describe("a picture she shares", () => {
     expect(isImage(42)).toBe(false);
   });
 
-  it("goes to a model that can see (not Groq's), as the latest message's picture", async () => {
+  it("goes to a model that can see (not Groq's), with every picture in her message", async () => {
     const bodies: { host: string; body: { messages: { role: string; content: unknown }[] } }[] = [];
     vi.stubGlobal(
       "fetch",
@@ -29,7 +29,7 @@ describe("a picture she shares", () => {
       }),
     );
     const out = await rotate(
-      [{ from: "you", text: "What do you think?", image: PIC }],
+      [{ from: "you", text: "What do you think?", images: [PIC, PIC] }],
       [P("groq"), P("gemini")],
       undefined,
       false,
@@ -39,6 +39,7 @@ describe("a picture she shares", () => {
     const last = bodies[0].body.messages.at(-1)!;
     expect(last.content).toEqual([
       { type: "text", text: "What do you think?" },
+      { type: "image_url", image_url: { url: PIC } },
       { type: "image_url", image_url: { url: PIC } },
     ]);
   });

@@ -10,13 +10,14 @@ import {
   forgetUmiAnswer,
   previewUmiChange,
   umiHasAi,
-  umiVoice,
+  umiAbilities,
 } from "@/app/admin/actions/umi";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
-import { canListen, listen, shrinkImage, wakeVoice, type Listening } from "@/components/umi/voice";
+import { canListen, listen, wakeVoice, type Listening } from "@/components/umi/voice";
+import { MAX_SHARE, shareFile, type Shared } from "@/components/umi/files";
 import "./tour.css";
 
 const VoiceChat = dynamic(() => import("@/components/umi/VoiceChat").then((m) => m.VoiceChat), {
@@ -40,10 +41,12 @@ type Msg = {
   proposals?: Proposal[];
   problems?: string[];
   topics?: "all" | GuideCat;
-  /** a picture she shared: `image` is sent to Umi, `thumb` is shown and kept in her history */
-  image?: string;
-  thumb?: string;
+  /** photos and videos she shared (saved to her media) */
+  files?: Shared[];
 };
+
+/** A file being shared: uploading, then ready to send */
+type Sharing = { key: number; name: string; video: boolean; progress: number; shared?: Shared };
 
 /**
  * Umi's guidebook, as a small chat: pick a group and a question, or type
@@ -92,11 +95,15 @@ export default function GuideChat({
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const n = useRef(msgs.length);
-  // App: a picture to send, her voice, and voice chat
-  const [pic, setPic] = useState<{ full: string; thumb: string } | null>(null);
+  // Files to send (uploading as soon as she picks them), her voice, and voice chat
+  const [sharing, setSharing] = useState<Sharing[]>([]);
   const [picNote, setPicNote] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [voice, setVoice] = useState<{ hear: boolean; speak: boolean } | null>(null);
+  const [voice, setVoice] = useState<{ hear: boolean; speak: boolean; storage: "blob" | "local" } | null>(
+    null,
+  );
+  const uploading = sharing.some((f) => !f.shared);
+  const ready = sharing.flatMap((f) => (f.shared ? [f.shared] : []));
   const [dictating, setDictating] = useState<Listening | null>(null);
   const [talking, setTalking] = useState(false);
   const canTalk = inApp && !!voice && canListen(voice.hear);
@@ -129,11 +136,10 @@ export default function GuideChat({
     umiHasAi()
       .then(setAi)
       .catch(() => setAi(false));
-    if (inApp)
-      umiVoice()
-        .then(setVoice)
-        .catch(() => setVoice({ hear: false, speak: false }));
-  }, [inApp]);
+    umiAbilities()
+      .then(setVoice)
+      .catch(() => setVoice(null));
+  }, []);
 
   // Opened from "Write with Umi": ask straight away, once we know whether the AI is on
   useEffect(() => {
@@ -171,22 +177,17 @@ export default function GuideChat({
   // Resolves to what Umi said (for voice chat).
   const askFree = async (
     text: string,
-    o: { image?: { full: string; thumb: string }; voice?: boolean } = {},
+    o: { files?: Shared[]; voice?: boolean } = {},
   ): Promise<string | null> => {
-    if (!ai && o.image) {
+    const files = o.files?.length ? o.files : undefined;
+    if (!ai && files) {
       setMsgs((m) => [
         ...m,
-        {
-          id: n.current++,
-          from: "you",
-          text: text || undefined,
-          image: o.image!.full,
-          thumb: o.image!.thumb,
-        },
+        { id: n.current++, from: "you", text: text || undefined, files },
         {
           id: n.current++,
           from: "umi",
-          text: "I’d love to see it, but my AI helpers aren’t switched on yet. Ask your developer to add an AI key, and I’ll be ready.",
+          text: "I’d love to see it, but my AI helpers aren’t switched on yet. It’s saved in your media, so you can add it in Work for now. Ask your developer to add an AI key, and I’ll be ready.",
         },
       ]);
       return null;
@@ -199,11 +200,20 @@ export default function GuideChat({
       id: n.current++,
       from: "you",
       text: text || undefined,
-      ...(o.image ? { image: o.image.full, thumb: o.image.thumb } : {}),
+      ...(files ? { files } : {}),
     };
     const history = [...msgs, mine]
-      .filter((m) => (m.text || m.image) && !m.topics)
-      .map((m) => ({ from: m.from, text: m.text ?? "", ...(m.image ? { image: m.image } : {}) }));
+      .filter((m) => (m.text || m.files) && !m.topics)
+      .map((m) => ({
+        from: m.from,
+        text: m.text ?? "",
+        ...(m.files
+          ? {
+              images: m.files.map((f) => f.eye || f.thumb).filter(Boolean),
+              media: m.files.map((f) => ({ id: f.id, name: f.name, poster: f.poster })),
+            }
+          : {}),
+      }));
     setMsgs((m) => [...m, mine]);
     setTyping(true);
     const reply = await askUmiAction(history, { voice: o.voice }).catch(() => null);
@@ -256,12 +266,26 @@ export default function GuideChat({
     });
   };
 
-  const choosePicture = async (file: File | undefined) => {
-    if (!file) return;
+  // Each file uploads to her media straight away, so it's ready when she sends
+  const choose = (list: FileList | null) => {
+    if (!list?.length || !voice) return;
     setPicNote(null);
-    const shrunk = await shrinkImage(file);
-    if (!shrunk) return setPicNote("I couldn’t open that picture. Try a JPG, PNG or a screenshot.");
-    setPic(shrunk);
+    const room = MAX_SHARE - sharing.length;
+    if (list.length > room) setPicNote(`Up to ${MAX_SHARE} at a time: send these, then the rest.`);
+    for (const file of Array.from(list).slice(0, Math.max(0, room))) {
+      const key = n.current++;
+      setSharing((s) => [...s, { key, name: file.name, video: file.type.startsWith("video/"), progress: 0 }]);
+      const set = (patch: Partial<Sharing>) =>
+        setSharing((s) => s.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+      shareFile(file, voice.storage, (p) => set({ progress: p }))
+        .then((shared) => set({ shared, progress: 100 }))
+        .catch((e: unknown) => {
+          setSharing((s) => s.filter((f) => f.key !== key));
+          setPicNote(
+            e instanceof Error && e.message ? e.message : "That upload didn’t work. Please try again.",
+          );
+        });
+    }
     input.current?.focus();
   };
 
@@ -367,9 +391,24 @@ export default function GuideChat({
             </div>
           ) : (
             <div key={m.id} className={`sg-msg from-${m.from}`}>
-              {m.thumb && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={m.thumb} alt="The picture you shared" className="sg-shared" />
+              {!!m.files?.length && (
+                <div className="sg-shared-row">
+                  {m.files.map((f) =>
+                    f.thumb ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={f.id}
+                        src={f.thumb}
+                        alt={f.kind === "VIDEO" ? "The video you shared" : "The picture you shared"}
+                        className={`sg-shared${f.kind === "VIDEO" ? " is-video" : ""}`}
+                      />
+                    ) : (
+                      <span key={f.id} className="sg-shared is-file">
+                        ▶ {f.name}
+                      </span>
+                    ),
+                  )}
+                </div>
               )}
               {m.text && <p className="sg-text">{m.text}</p>}
               {m.proposals?.map((p, i) => (
@@ -421,43 +460,59 @@ export default function GuideChat({
           </div>
         )}
       </div>
-      {inApp && (pic || picNote) && (
+      {(sharing.length > 0 || picNote) && (
         <div className="sg-attach">
-          {pic && (
-            <span className="sg-attach-pic">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={pic.thumb} alt="The picture you’re sending" />
-              <button type="button" aria-label="Remove the picture" onClick={() => setPic(null)}>
-                ×
-              </button>
+          {sharing.map((f) => (
+            <span key={f.key} className={`sg-attach-pic${f.shared ? "" : " is-loading"}`}>
+              {f.shared?.thumb ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={f.shared.thumb}
+                  alt={f.video ? "The video you’re sending" : "The picture you’re sending"}
+                />
+              ) : (
+                <span className="sg-attach-wait" role="status" aria-label={`Uploading ${f.name}`}>
+                  {f.shared ? "▶" : `${Math.round(f.progress)}%`}
+                </span>
+              )}
+              {f.shared && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${f.name}`}
+                  onClick={() => setSharing((s) => s.filter((x) => x.key !== f.key))}
+                >
+                  ×
+                </button>
+              )}
             </span>
-          )}
+          ))}
           {picNote && <p className="sg-note">{picNote}</p>}
         </div>
       )}
       <form
-        className={`sg-ask${inApp ? " has-tools" : ""}`}
+        className={`sg-ask${voice ? " has-tools" : ""}`}
         onSubmit={(e) => {
           e.preventDefault();
           const text = q.trim();
-          if (!text && !pic) return;
+          if (uploading) return setPicNote("One moment, it’s still uploading…");
+          if (!text && !ready.length) return;
           dictating?.cancel();
           setQ("");
-          const image = pic ?? undefined;
-          setPic(null);
+          setSharing([]);
           setPicNote(null);
-          void askFree(text, { image });
+          void askFree(text, { files: ready });
         }}
       >
-        {inApp && (
+        {voice && (
           <>
             <input
               ref={picker}
               type="file"
-              accept="image/*"
+              accept="image/*,video/mp4,video/webm,video/quicktime"
+              multiple
               hidden
               onChange={(e) => {
-                void choosePicture(e.target.files?.[0]);
+                choose(e.target.files);
                 e.target.value = "";
               }}
             />
@@ -486,8 +541,8 @@ export default function GuideChat({
           placeholder={
             dictating
               ? "Listening…"
-              : pic
-                ? "Ask me about it…"
+              : sharing.length
+                ? "Ask me about it, or what to do with it…"
                 : ai
                   ? "Ask me anything, or ask me to do it…"
                   : "Ask me how to…"
@@ -508,7 +563,7 @@ export default function GuideChat({
             </svg>
           </button>
         )}
-        {canTalk && ai && !q.trim() && !pic ? (
+        {canTalk && ai && !q.trim() && !sharing.length ? (
           <button
             type="button"
             className="sg-voice"
@@ -661,7 +716,8 @@ function toSaved(m: Msg): SavedMessage {
   if (m.problems?.length) data.problems = m.problems;
   if (m.ai) data.ai = true;
   if (m.memoryId) data.memoryId = m.memoryId;
-  if (m.thumb) data.image = m.thumb;
+  // her files, without what Umi looked at (the thumbnail is enough later)
+  if (m.files?.length) data.files = m.files.map((f) => ({ ...f, eye: undefined }));
   return {
     from: m.from,
     text: m.text ?? "",
@@ -685,9 +741,13 @@ function fromSaved(m: SavedMessage, id: number): Msg {
     problems: Array.isArray(d.problems) ? (d.problems as string[]) : undefined,
     ai: d.ai === true,
     memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
-    // a picture from an earlier chat: shown, and still there for Umi to look at
-    ...(typeof d.image === "string" && d.image.startsWith("data:image/")
-      ? { image: d.image, thumb: d.image }
+    // files from an earlier chat: shown, and still there for Umi to use
+    ...(Array.isArray(d.files)
+      ? {
+          files: (d.files as Shared[])
+            .filter((f) => f && typeof f.id === "string")
+            .map((f) => ({ ...f, thumb: typeof f.thumb === "string" ? f.thumb : "", eye: "" })),
+        }
       : {}),
   };
 }

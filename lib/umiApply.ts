@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "./db";
-import { balancedStars } from "./formdata";
+import { balancedStars, slugify } from "./formdata";
 import {
   Change,
   ROOM_TEXT,
@@ -51,6 +51,20 @@ function list(v: unknown, label: string, maxItems: number, maxEach: number): str
   if (out.some((x) => x.length > maxEach))
     throw new Error(`${label}: each can be up to ${maxEach} characters.`);
   return out;
+}
+
+/** A video's poster (a picture); none for a photo */
+async function posterFor(kind: "IMAGE" | "VIDEO", id: string | null | undefined) {
+  if (kind !== "VIDEO" || !id) return null;
+  const p = await db.media.findUnique({ where: { id } });
+  return p?.kind === "IMAGE" ? p : null;
+}
+
+async function uniqueSlug(title: string) {
+  const base = slugify(title) || "piece";
+  let slug = base;
+  for (let n = 2; await db.work.findFirst({ where: { slug } }); n++) slug = `${base}-${n}`;
+  return slug;
 }
 
 /** The site as it is now, compactly, so the AI can refer to things by id. */
@@ -319,32 +333,124 @@ export async function check(raw: unknown): Promise<Checked> {
     };
   }
 
+  if (c.kind === "newWork") {
+    const room = await db.room.findUnique({ where: { slug: c.room } });
+    if (!room) throw new Error("I couldn’t find that room.");
+    const media = await db.media.findUnique({ where: { id: c.media } });
+    if (!media) throw new Error("I couldn’t find that file. Please share it with me again.");
+    const poster = await posterFor(media.kind, c.poster);
+    const title = text(c.title, "Title", WORK_TEXT.title[1], false, true);
+    const opt = (v: unknown, field: WorkTextField) => {
+      const [label, max] = WORK_TEXT[field];
+      return v ? text(v, label, max, false, false) || null : null;
+    };
+    const category = opt(c.category, "category");
+    const hook = media.kind === "VIDEO" ? opt(c.hook, "hook") : null;
+    const description = opt(c.description, "description");
+    const externalUrl = opt(c.externalUrl, "externalUrl");
+    if (externalUrl && !URL_RE.test(externalUrl)) throw new Error("Links need to start with https://");
+    const featured = c.featured === true;
+    const shown = poster ?? (media.kind === "IMAGE" ? media : null);
+    return {
+      proposal: {
+        change: {
+          ...c,
+          title,
+          category,
+          hook,
+          description,
+          externalUrl,
+          featured,
+          poster: poster?.id ?? null,
+        },
+        label: `New piece in ${room.name}${featured ? " (on the home page)" : ""}`,
+        before: "(none)",
+        after: [title, category, hook && `“${hook}”`].filter(Boolean).join(" · "),
+        href: "/admin/work",
+        ...(shown ? { image: { src: shown.url } } : {}),
+      },
+      run: async () => {
+        const last = await db.work.findFirst({ where: { roomId: room.id }, orderBy: { order: "desc" } });
+        const w = await db.work.create({
+          data: {
+            roomId: room.id,
+            title,
+            slug: await uniqueSlug(title),
+            category,
+            hook,
+            description,
+            externalUrl,
+            featured,
+            mediaType: media.kind,
+            mediaId: media.id,
+            posterId: poster?.id ?? null,
+            order: (last?.order ?? -1) + 1,
+            visible: true,
+            isPlaceholder: false,
+            meta: { addedByUmi: true },
+          },
+        });
+        // so the picture is described for people who can't see it
+        if (!media.alt) await db.media.update({ where: { id: media.id }, data: { alt: title } });
+        return { kind: "unaddWork", work: w.id };
+      },
+    };
+  }
+
+  if (c.kind === "unaddWork") {
+    const w = await db.work.findUnique({ where: { id: c.work } });
+    const meta = (w?.meta ?? {}) as { addedByUmi?: unknown };
+    if (!w || meta.addedByUmi !== true) throw new Error("I can only undo pieces I added.");
+    return {
+      proposal: {
+        change: c,
+        label: `Remove “${w.title}”`,
+        before: w.title,
+        after: "(removed)",
+        href: "/admin/work",
+      },
+      run: async () => {
+        await db.work.delete({ where: { id: w.id } });
+        return null;
+      },
+    };
+  }
+
   if (c.kind === "image") {
     const media = await db.media.findUnique({ where: { id: c.media } });
-    if (!media || media.kind !== "IMAGE") throw new Error("I couldn’t find that picture.");
     const urlOf = async (id: string | null | undefined) =>
       id ? ((await db.media.findUnique({ where: { id } }))?.url ?? undefined) : undefined;
     if (c.use.startsWith("work:")) {
+      if (!media) throw new Error("I couldn’t find that file.");
       const w = await db.work.findUnique({ where: { id: c.use.slice(5) } });
       if (!w) throw new Error("I couldn’t find that piece.");
+      const poster = await posterFor(media.kind, c.poster);
       return {
         proposal: {
-          change: c,
-          label: `${w.title}: picture`,
-          before: "Its current picture",
-          after: media.alt || "A new picture",
+          change: { ...c, poster: poster?.id ?? null },
+          label: `${w.title}: ${media.kind === "VIDEO" ? "video" : "picture"}`,
+          before: "What it shows now",
+          after: media.alt || (media.kind === "VIDEO" ? "A new video" : "A new picture"),
           href: `/admin/work/${w.id}`,
-          image: { src: media.url, was: await urlOf(w.posterId ?? w.mediaId) },
+          ...(poster || media.kind === "IMAGE"
+            ? { image: { src: (poster ?? media).url, was: await urlOf(w.posterId ?? w.mediaId) } }
+            : {}),
         },
         run: async () => {
           await db.work.update({
             where: { id: w.id },
-            data: { mediaId: media.id, posterId: c.poster ?? null, isPlaceholder: false },
+            data: {
+              mediaId: media.id,
+              mediaType: media.kind,
+              posterId: poster?.id ?? null,
+              isPlaceholder: false,
+            },
           });
           return { kind: "image", use: c.use, media: w.mediaId, poster: w.posterId };
         },
       };
     }
+    if (!media || media.kind !== "IMAGE") throw new Error("I couldn’t find that picture.");
     const field = { hero: "heroImageId", contact: "contactImageId", share: "ogImageId" }[
       c.use as "hero" | "contact" | "share"
     ];

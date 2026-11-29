@@ -8,6 +8,7 @@ import { ACTION_WORDS, type Proposal, type UmiChange } from "@/lib/umiChanges";
 import { headers } from "next/headers";
 import { askClaude, claudeOn } from "@/lib/umiClaude";
 import { canHear, canSpeak } from "@/lib/umiVoice";
+import { storageMode } from "@/lib/mediaSave";
 import { canPaint, paint, savePainted, type Aspect } from "@/lib/umiImage";
 import {
   describeImage,
@@ -42,10 +43,13 @@ export async function umiHasAi(): Promise<boolean> {
   return claudeOn() || providers().length > 0 || (await db.umiMemory.count()) > 0;
 }
 
-/** What Umi's voice can do: write down what she says (server), and speak in its own calm voice. */
-export async function umiVoice(): Promise<{ hear: boolean; speak: boolean }> {
+/**
+ * What the chat can do: write down what she says (server), speak in Umi's own
+ * calm voice, and where files she shares are uploaded.
+ */
+export async function umiAbilities(): Promise<{ hear: boolean; speak: boolean; storage: "blob" | "local" }> {
   await requireAdmin();
-  return { hear: canHear(), speak: canSpeak() };
+  return { hear: canHear(), speak: canSpeak(), storage: storageMode() };
 }
 
 /**
@@ -59,32 +63,25 @@ export async function askUmiAction(
 ): Promise<UmiAnswer | null> {
   await requireAdmin();
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
-  const all = history
+  const all: ChatTurn[] = history
     .filter((t) => t && (t.from === "you" || t.from === "umi") && typeof t.text === "string")
-    .map((t) => ({
-      from: t.from,
-      text: t.text.slice(0, 1500),
-      ...(t.from === "you" && isImage(t.image) ? { image: t.image } : {}),
-    }));
-  // only the latest picture travels with the conversation
+    .map((t) => {
+      const images = t.from === "you" && Array.isArray(t.images) ? t.images.filter(isImage).slice(0, 4) : [];
+      return { from: t.from, text: t.text.slice(0, 1500), ...(images.length ? { images } : {}) };
+    });
+  // only the latest pictures travel with the conversation
   const pic = lastImage(all);
-  const turns = all.map((t, i) => (i === pic || !t.image ? t : { from: t.from, text: t.text }));
+  const turns = all.map((t, i) => (i === pic || !t.images ? t : { from: t.from, text: t.text }));
   const last = turns.at(-1);
   if (!last || last.from !== "you") return null;
   const earlier = turns.slice(0, -1).filter((t) => t.from === "you").length;
   // "Do this for me" and "write me…" depend on the site as it is now: Umi's own
   // model never replays those, they're only examples for the free models
   const doing = ACTION_WORDS.test(last.text);
-  // A picture she shared: answers about it can't be reused for other questions.
-  // If she asks to use it on her site, it's saved to her media first.
-  const seeing = pic >= 0;
-  let mediaId: string | undefined;
-  if (seeing && doing && /\b(use|put|set|make|add|replace)\b/i.test(last.text)) {
-    try {
-      const data = Buffer.from(turns[pic].image!.split(",")[1], "base64");
-      mediaId = (await savePainted(data, "")).id;
-    } catch {}
-  }
+  // Files she shared in this chat (already uploaded to her media): Umi is told
+  // their ids so it can put them on her site. Answers about them can't be reused.
+  const files = await sharedFiles(history);
+  const seeing = pic >= 0 || !!files;
 
   // What Umi has learned, most similar first: Claude's answers become examples
   // for the free models, and the best plain answer is Umi's own fallback
@@ -99,10 +96,17 @@ export async function askUmiAction(
   const best = earlier === 0 && !doing && !seeing ? ranked.find((r) => !r.memory.doing) : undefined;
 
   // 1. Claude (while there are credits) → 2. the free models, taught by Claude's examples
-  const rotated = await rotate(turns, undefined, doing ? await siteState() : undefined, undefined, examples, {
-    voice: opts.voice === true,
-    mediaId,
-  });
+  const rotated = await rotate(
+    turns,
+    undefined,
+    doing || files ? await siteState() : undefined,
+    undefined,
+    examples,
+    {
+      voice: opts.voice === true,
+      files,
+    },
+  );
   // Every answer gets Show me how / Take me there: if the provider named no topic, Umi picks the closest
   const out = rotated && { ...rotated, topic: rotated.topic ?? closestTopic(last.text, rotated.text) };
   if (out) {
@@ -110,6 +114,8 @@ export async function askUmiAction(
     const proposals: Proposal[] = [];
     const problems: string[] = [];
     for (const raw of out.changes) {
+      // undoing a new piece is only ever Undo's job
+      if ((raw as { kind?: unknown })?.kind === "unaddWork") continue;
       try {
         proposals.push((await check(raw)).proposal);
       } catch (e) {
@@ -120,7 +126,8 @@ export async function askUmiAction(
     for (const raw of out.images) {
       const img = raw as { use?: unknown; prompt?: unknown; alt?: unknown; aspect?: unknown };
       const use = typeof img.use === "string" ? img.use : "";
-      if (typeof img.prompt !== "string" || !/^(hero|contact|share|work:[\w-]+)$/.test(use)) continue;
+      if (typeof img.prompt !== "string" || !/^(hero|contact|share|work:[\w-]+|new:[\w-]+)$/.test(use))
+        continue;
       if (!canPaint()) {
         problems.push("I can’t paint pictures yet: ask your developer to switch on an image service.");
         continue;
@@ -128,7 +135,7 @@ export async function askUmiAction(
       const aspect = (
         ["16:9", "4:5", "1:1", "9:16"].includes(img.aspect as string)
           ? img.aspect
-          : use.startsWith("work:")
+          : use.startsWith("work:") || use.startsWith("new:")
             ? "4:5"
             : "16:9"
       ) as Aspect;
@@ -141,7 +148,25 @@ export async function askUmiAction(
       }
       try {
         const media = await savePainted(painted.data, typeof img.alt === "string" ? img.alt : "");
-        proposals.push((await check({ kind: "image", use, media: media.id })).proposal);
+        const named = img as { title?: unknown; category?: unknown };
+        proposals.push(
+          (
+            await check(
+              use.startsWith("new:")
+                ? {
+                    kind: "newWork",
+                    room: use.slice(4),
+                    media: media.id,
+                    title:
+                      typeof named.title === "string" && named.title.trim()
+                        ? named.title
+                        : media.alt || "New piece",
+                    category: typeof named.category === "string" ? named.category : undefined,
+                  }
+                : { kind: "image", use, media: media.id },
+            )
+          ).proposal,
+        );
       } catch (e) {
         problems.push(e instanceof Error ? e.message : "I couldn’t save that picture.");
       }
@@ -173,6 +198,34 @@ export async function askUmiAction(
     return { text: best.memory.answer, topic, by: "umi", memoryId: best.memory.id };
   }
   return null;
+}
+
+/**
+ * The files she shared in this chat, as Umi is told them: only media that
+ * really exists (ids from the browser are never trusted as they are).
+ */
+async function sharedFiles(history: ChatTurn[]): Promise<string | undefined> {
+  const wanted = history
+    .filter((t) => t?.from === "you" && Array.isArray(t.media))
+    .flatMap((t) => t.media!)
+    .filter((m) => m && typeof m.id === "string")
+    .slice(-12);
+  if (!wanted.length) return undefined;
+  const ids = [
+    ...new Set(wanted.flatMap((m) => [m.id, ...(typeof m.poster === "string" ? [m.poster] : [])])),
+  ];
+  const found = new Map((await db.media.findMany({ where: { id: { in: ids } } })).map((m) => [m.id, m]));
+  const lines = wanted.flatMap((m, i) => {
+    const media = found.get(m.id);
+    if (!media) return [];
+    const poster = typeof m.poster === "string" && found.get(m.poster)?.kind === "IMAGE" ? m.poster : null;
+    const size = media.width && media.height ? ` ${media.width}×${media.height}` : "";
+    const name = typeof m.name === "string" ? ` "${m.name.slice(0, 80).replace(/["\n]/g, "")}"` : "";
+    return [
+      `${i + 1}. media "${media.id}": ${media.kind === "VIDEO" ? "video" : "photo"}${name}${size}${poster ? `, poster "${poster}"` : ""}`,
+    ];
+  });
+  return lines.length ? lines.join("\n") : undefined;
 }
 
 /** "Not right?": Umi forgets that answer, so the next time it asks the providers afresh. */
