@@ -504,6 +504,9 @@
   color: #ede6da;
   border-bottom-right-radius: 6px;
 }
+.sg-text {
+  white-space: pre-line; /* Umi's AI answers may come as numbered lines */
+}
 .sg-q {
   font-weight: 600;
   margin-bottom: 4px !important;
