@@ -11,6 +11,8 @@ import {
   previewUmiChange,
   umiHasAi,
   umiAbilities,
+  umiStudioNews,
+  type StudioLink,
 } from "@/app/admin/actions/umi";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
 import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
@@ -44,6 +46,12 @@ type Msg = {
   topics?: "all" | GuideCat;
   /** photos and videos she shared (saved to her media) */
   files?: Shared[];
+  /** what Umi did in CaitlyGen, with links there */
+  studio?: StudioLink[];
+  /** a reply that just arrived: its words appear one after another */
+  fresh?: boolean;
+  /** news from CaitlyGen about one of her videos */
+  news?: { videoId: string; kind: string; title: string; url: string };
 };
 
 /** A file being shared: uploading, then ready to send */
@@ -67,8 +75,9 @@ export default function GuideChat({
   onTour: (guideId?: string) => void;
   /** a request to send straight away (from a "Write with Umi" button) */
   initial?: string;
-  /** the Umi app (/chat): full screen, every message saved to this chat's history */
-  app?: { chatId: string | null; history?: SavedMessage[]; onChat?: (id: string) => void };
+  /** the Umi app (/chat): full screen, every message saved to this chat's history.
+   *  `start`: a message to send as soon as it opens (from CaitlyGen's "Send to Umi") */
+  app?: { chatId: string | null; history?: SavedMessage[]; onChat?: (id: string) => void; start?: string };
 }) {
   const [msgs, setMsgs] = useState<Msg[]>(() =>
     app?.history?.length
@@ -142,6 +151,22 @@ export default function GuideChat({
       .catch(() => setVoice(null));
   }, []);
 
+  // App: anything new from CaitlyGen (a video ready, a script to review), and
+  // "Send to Umi" from the studio, which opens the app with a message to send
+  const startedFrom = useRef(false);
+  useEffect(() => {
+    if (!inApp || ai === null || startedFrom.current) return;
+    startedFrom.current = true;
+    if (app?.start && ai) void askFree(app.start, { auto: true });
+    umiStudioNews()
+      .then(({ news }) => {
+        if (!news.length) return;
+        setMsgs((m) => [...m, ...news.map((x) => ({ id: n.current++, from: "umi" as const, news: x }))]);
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inApp, ai]);
+
   // Opened from "Write with Umi": ask straight away, once we know whether the AI is on
   useEffect(() => {
     if (!initial || ai === null || sentInitial.current) return;
@@ -204,11 +229,17 @@ export default function GuideChat({
       ...(files ? { files } : {}),
     };
     const history = [...msgs, mine]
-      .filter((m) => (m.text || m.files) && !m.topics)
+      .filter((m) => (m.text || m.files || m.news) && !m.topics)
       .map((m) => ({
         from: m.from,
         // what Umi changed (and whether it's still on), so "tweak it" and "put it back" work
-        text: (m.text ?? "") + changesNote(m.proposals),
+        text:
+          (m.text ?? "") +
+          changesNote(m.proposals) +
+          (m.studio?.length
+            ? `\n[CaitlyGen: ${m.studio.map((l) => `${l.did} “${l.title}” (video ${l.videoId})`).join("; ")}]`
+            : "") +
+          (m.news ? `[CaitlyGen news: “${m.news.title}” (video ${m.news.videoId}) is ${m.news.kind}]` : ""),
         ...(m.files
           ? {
               images: m.files.map((f) => f.eye || f.thumb).filter(Boolean),
@@ -241,9 +272,11 @@ export default function GuideChat({
         text: reply.text,
         acts: reply.proposals?.length ? undefined : acts,
         ai: true,
+        fresh: true,
         memoryId: reply.memoryId,
         proposals: reply.proposals,
         problems: reply.problems,
+        studio: reply.studio?.length ? reply.studio : undefined,
       },
     ]);
     return reply.text;
@@ -412,62 +445,131 @@ export default function GuideChat({
                   )}
                 </div>
               )}
-              {m.text && <p className="sg-text">{m.text}</p>}
-              {m.proposals?.map((p, i) => (
-                <ChangeCard
-                  key={i}
-                  p={p}
-                  n={m.proposals!.length > 1 && !m.proposals!.some((x) => x.done) ? i + 1 : 0}
-                  onState={(state, undo) =>
-                    setMsgs((all) =>
-                      all.map((x) =>
-                        x.id === m.id && x.proposals
-                          ? {
-                              ...x,
-                              proposals: x.proposals.map((y, j) => (j === i ? { ...y, state, undo } : y)),
-                            }
-                          : x,
-                      ),
-                    )
-                  }
-                />
-              ))}
-              {snapsOf(m.proposals).map((path) => (
-                <Snap key={path} path={path} />
-              ))}
-              {!!m.problems?.length && (
-                <p className="sg-note">I couldn’t prepare everything: {m.problems.join(" ")}</p>
-              )}
-              {m.acts && <Acts e={m.acts} />}
-              {m.ai && (
-                <button
-                  type="button"
-                  className="sg-wrong"
-                  onClick={() => {
-                    if (m.memoryId) void forgetUmiAnswer(m.memoryId).catch(() => {});
-                    setMsgs((all) => [
-                      ...all.map((x) => (x.id === m.id ? { ...x, ai: false } : x)),
-                      {
-                        id: n.current++,
-                        from: "umi",
-                        text: "Thank you! I’ve forgotten that answer, so I won’t repeat it. Could you ask me another way, or pick a topic?",
-                      },
-                      { id: n.current++, from: "umi", topics: "all" },
-                    ]);
-                  }}
-                >
-                  Not right?
-                </button>
-              )}
-              {m.entry && (
+              {m.text &&
+                (m.fresh ? (
+                  <Reveal
+                    text={m.text}
+                    onDone={() =>
+                      setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, fresh: false } : x)))
+                    }
+                  />
+                ) : (
+                  <p className="sg-text">{m.text}</p>
+                ))}
+              {/* the rest (cards, snaps, links) appears once the words have */}
+              {!m.fresh && (
                 <>
-                  <p className="sg-q">{m.entry.q}</p>
-                  <ol>
-                    {m.entry.steps.map((s) => (
-                      <li key={s}>{s}</li>
-                    ))}
-                  </ol>
-                  <Acts e={m.entry} />
+                  {m.proposals?.map((p, i) => (
+                    <ChangeCard
+                      key={i}
+                      p={p}
+                      n={m.proposals!.length > 1 && !m.proposals!.some((x) => x.done) ? i + 1 : 0}
+                      onState={(state, undo) =>
+                        setMsgs((all) =>
+                          all.map((x) =>
+                            x.id === m.id && x.proposals
+                              ? {
+                                  ...x,
+                                  proposals: x.proposals.map((y, j) => (j === i ? { ...y, state, undo } : y)),
+                                }
+                              : x,
+                          ),
+                        )
+                      }
+                    />
+                  ))}
+                  {snapsOf(m.proposals).map((path) => (
+                    <Snap key={path} path={path} />
+                  ))}
+                  {m.studio?.map((l) => (
+                    <a
+                      key={`${l.videoId}-${l.did}`}
+                      className="sg-studio"
+                      href={l.url}
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      <span aria-hidden="true">✦</span>
+                      <span>
+                        <b>
+                          {l.did === "draft"
+                            ? "Sent to CaitlyGen"
+                            : l.did === "updated"
+                              ? "Updated in CaitlyGen"
+                              : l.did === "added"
+                                ? "From CaitlyGen"
+                                : "In CaitlyGen"}
+                        </b>
+                        {l.title}
+                      </span>
+                      <span className="sg-studio-go">Open ↗</span>
+                    </a>
+                  ))}
+                  {m.news && (
+                    <>
+                      <p className="sg-text">
+                        {m.news.kind === "rendered"
+                          ? `✨ Your CaitlyGen video “${m.news.title}” is ready!`
+                          : m.news.kind === "script_ready"
+                            ? `📝 The script for “${m.news.title}” is ready for you in CaitlyGen.`
+                            : `“${m.news.title}” didn’t finish in CaitlyGen. You can try again there.`}
+                      </p>
+                      <div className="sg-acts">
+                        {m.news.kind === "rendered" && ai && (
+                          <button
+                            type="button"
+                            className="sg-go is-how"
+                            onClick={() =>
+                              void askFree(
+                                `Add my CaitlyGen video “${m.news!.title}” (video ${m.news!.videoId}) to my portfolio.`,
+                                { auto: true },
+                              )
+                            }
+                          >
+                            Add it to my portfolio
+                          </button>
+                        )}
+                        <a className="sg-go is-light" href={m.news.url} target="_blank" rel="noopener">
+                          Open in CaitlyGen ↗
+                        </a>
+                      </div>
+                    </>
+                  )}
+                  {!!m.problems?.length && (
+                    <p className="sg-note">I couldn’t prepare everything: {m.problems.join(" ")}</p>
+                  )}
+                  {m.acts && <Acts e={m.acts} />}
+                  {m.ai && (
+                    <button
+                      type="button"
+                      className="sg-wrong"
+                      onClick={() => {
+                        if (m.memoryId) void forgetUmiAnswer(m.memoryId).catch(() => {});
+                        setMsgs((all) => [
+                          ...all.map((x) => (x.id === m.id ? { ...x, ai: false } : x)),
+                          {
+                            id: n.current++,
+                            from: "umi",
+                            text: "Thank you! I’ve forgotten that answer, so I won’t repeat it. Could you ask me another way, or pick a topic?",
+                          },
+                          { id: n.current++, from: "umi", topics: "all" },
+                        ]);
+                      }}
+                    >
+                      Not right?
+                    </button>
+                  )}
+                  {m.entry && (
+                    <>
+                      <p className="sg-q">{m.entry.q}</p>
+                      <ol>
+                        {m.entry.steps.map((s) => (
+                          <li key={s}>{s}</li>
+                        ))}
+                      </ol>
+                      <Acts e={m.entry} />
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -743,6 +845,55 @@ function ChangeCard({
   );
 }
 
+/**
+ * A new reply, appearing word by word (like a reply being written), each word
+ * fading in. Long replies go faster, so none takes more than about 3 seconds.
+ * Straight away under reduced motion. Keeps the chat scrolled to the bottom
+ * while she's there.
+ */
+function Reveal({ text, onDone }: { text: string; onDone: () => void }) {
+  const words = useRef(text.split(/(\s+)/));
+  const [shown, setShown] = useState(0);
+  const me = useRef<HTMLParagraphElement>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const total = words.current.length;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShown(total);
+      done.current();
+      return;
+    }
+    const step = Math.max(2, Math.ceil(total / 90)); // ~90 ticks at most
+    let at = 0;
+    const timer = setInterval(() => {
+      at = Math.min(total, at + step);
+      setShown(at);
+      const list = me.current?.closest(".sg-list");
+      if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 160)
+        list.scrollTop = list.scrollHeight;
+      if (at >= total) {
+        clearInterval(timer);
+        done.current();
+      }
+    }, 32);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <p className="sg-text" ref={me} aria-label={text}>
+      {words.current.slice(0, shown).map((w, i) =>
+        /^\s+$/.test(w) ? (
+          w
+        ) : (
+          <span key={i} className="sg-w" aria-hidden="true">
+            {w}
+          </span>
+        ),
+      )}
+    </p>
+  );
+}
+
 /** What Umi's changes in a message did, for the AI's view of the chat */
 function changesNote(proposals: Proposal[] | undefined): string {
   if (!proposals?.length) return "";
@@ -776,6 +927,8 @@ function toSaved(m: Msg): SavedMessage {
   if (m.problems?.length) data.problems = m.problems;
   if (m.ai) data.ai = true;
   if (m.memoryId) data.memoryId = m.memoryId;
+  if (m.studio?.length) data.studio = m.studio;
+  if (m.news) data.news = m.news;
   // her files, without what Umi looked at (the thumbnail is enough later)
   if (m.files?.length) data.files = m.files.map((f) => ({ ...f, eye: undefined }));
   return {
@@ -801,6 +954,11 @@ function fromSaved(m: SavedMessage, id: number): Msg {
     problems: Array.isArray(d.problems) ? (d.problems as string[]) : undefined,
     ai: d.ai === true,
     memoryId: typeof d.memoryId === "string" ? d.memoryId : undefined,
+    studio: Array.isArray(d.studio) ? (d.studio as StudioLink[]) : undefined,
+    news:
+      d.news && typeof d.news === "object" && typeof (d.news as { videoId?: unknown }).videoId === "string"
+        ? (d.news as Msg["news"])
+        : undefined,
     // files from an earlier chat: shown, and still there for Umi to use
     ...(Array.isArray(d.files)
       ? {

@@ -29,9 +29,12 @@ const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }
 export function UmiApp({
   chats: initialChats,
   chat,
+  start,
 }: {
   chats: ChatSummary[];
   chat: { id: string; title: string; messages: SavedMessage[] } | null;
+  /** a message to send as it opens (CaitlyGen's "Send to Umi") */
+  start?: string;
 }) {
   const [chats, setChats] = useState(initialChats);
   const [current, setCurrent] = useState<string | null>(chat?.id ?? null);
@@ -201,6 +204,7 @@ export function UmiApp({
           app={{
             chatId: chat?.id ?? null,
             history: chat?.messages,
+            start,
             onChat: (id) => {
               // the first message started a chat: give it an address, and list it
               setCurrent(id);
