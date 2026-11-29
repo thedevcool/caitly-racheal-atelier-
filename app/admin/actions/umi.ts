@@ -61,10 +61,9 @@ export type StudioLink = {
   did: "draft" | "updated" | "read" | "added";
 };
 
+/** What the studio's photo tool does (face restoration doesn't fit her server's memory) */
 const photoOps = (v: unknown) =>
-  (Array.isArray(v) ? v : []).filter(
-    (o) => o === "remove_background" || o === "upscale" || o === "restore_faces",
-  );
+  (Array.isArray(v) ? v : []).filter((o) => o === "remove_background" || o === "upscale");
 
 /**
  * The studio's photo tools: background removal, upscaling, face restoration.
@@ -87,7 +86,11 @@ async function photoJob(
         return { tool: call.tool, error: "Which photo? Use the link of a file she shared." };
       const ops = photoOps(args.ops);
       if (!ops.length)
-        return { tool: call.tool, error: "Say what to do: remove_background, upscale or restore_faces." };
+        return {
+          tool: call.tool,
+          error:
+            "Say what to do: remove_background or upscale. (Face restoration isn't available: it doesn't fit the studio's server.)",
+        };
       ({ data } = await cgCall("edit_photo", {
         ...args,
         image: { url: original },
@@ -121,6 +124,9 @@ async function photoJob(
         tool: call.tool,
         ok: true,
         saved_media: pic.id,
+        ...(typeof (job as { note?: unknown }).note === "string"
+          ? { studio_note: (job as { note: string }).note }
+          : {}),
         note: "Shown to her before → after, and saved in her media.",
       };
     }
