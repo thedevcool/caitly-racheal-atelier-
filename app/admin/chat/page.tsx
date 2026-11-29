@@ -12,7 +12,15 @@ export const metadata: Metadata = {
   icons: { apple: "/umi/apple-touch-icon.png", icon: "/umi/umi-192.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#f6f1e8" };
+export const viewport: Viewport = {
+  // Android: when the keyboard opens, the app shrinks above it (instead of the
+  // keyboard covering the message box)
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f7f2ea" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e0c0b" },
+  ],
+};
 
 /**
  * The Umi app: Caitly's personal AI, full screen, with her chat history.

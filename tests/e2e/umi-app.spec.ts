@@ -94,6 +94,23 @@ test("the app is kept on the phone: it opens with no internet, and the guidebook
   await context.setOffline(false);
 });
 
+test("Appearance in Tools: Match my phone → Night → Day, remembered on this device", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  const app = page.locator(".ua");
+  await expect(app).not.toHaveAttribute("data-look", /./);
+  await page.getByRole("button", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: /Appearance: Match my phone/ }).click();
+  await expect(app).toHaveAttribute("data-look", "night");
+  await page.reload();
+  await expect(page.locator(".ua")).toHaveAttribute("data-look", "night");
+  await page.getByRole("button", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: /Appearance: Night/ }).click();
+  await expect(page.locator(".ua")).toHaveAttribute("data-look", "day");
+  await page.getByRole("menuitem", { name: /Appearance: Day/ }).click();
+  await expect(page.locator(".ua")).not.toHaveAttribute("data-look", /./);
+});
+
 test("Tools: My Portfolio opens the admin, CaitlyGen opens her studio", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/chat");

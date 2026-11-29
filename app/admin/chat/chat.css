@@ -3,8 +3,13 @@
    MOBILE FIRST: base styles are the phone layout; min-width queries enhance.
    ========================================================================== */
 .ua {
+  /* pinned to the visible screen: above the keyboard when it's open (see UmiApp) */
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--app-top, 0px);
   height: 100vh;
-  height: 100dvh;
+  height: var(--app-h, 100dvh);
   display: flex;
   flex-direction: column;
   background: #f6f1e8;
@@ -801,4 +806,736 @@
 .sg.is-app .sg-msg.from-you {
   max-width: 82%;
   font-size: 16px;
+}
+
+/* ==========================================================================
+   Design layer: the Umi app, refined. Warm paper, ink and champagne; a
+   floating message box; replies set like a good book. Scoped to .ua, so the
+   bulb's chat in the admin keeps its own look.
+   ========================================================================== */
+.ua {
+  --u-bg: #f7f2ea;
+  --u-paper: #fffdf9;
+  --u-ink: #1b1714;
+  --u-soft: #4a4139;
+  --u-mute: #8a7e71;
+  --u-line: rgba(27, 23, 20, 0.08);
+  --u-gold: #c4a064;
+  --u-gold-2: #e2c48d;
+  --u-wash: rgba(212, 180, 122, 0.14);
+  --u-shadow: 0 1px 2px rgba(27, 23, 20, 0.04), 0 12px 32px rgba(27, 23, 20, 0.08);
+  --u-bg-clear: rgba(247, 242, 234, 0);
+  --u-glass: rgba(247, 242, 234, 0.72);
+  --u-you-bg: linear-gradient(160deg, #2a241f, #1b1714);
+  --u-you-ink: #f3ece0;
+  --u-new-bg: #1b1714;
+  --u-new-ink: #f6f1e8;
+  --u-card: #fffdf9;
+  --u-good: #2f6b42;
+  --u-bad: #8a3b2e;
+  --u-glow: rgba(226, 196, 141, 0.32);
+  --u-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --u-sans: var(--font-inter), system-ui, sans-serif;
+  background:
+    radial-gradient(900px 420px at 50% -160px, var(--u-glow), transparent 70%),
+    radial-gradient(600px 400px at 110% 110%, rgba(229, 154, 138, 0.08), transparent 70%), var(--u-bg);
+  color: var(--u-ink);
+  font-family: var(--u-sans);
+}
+
+/* Header: quiet glass */
+.ua .ua-top {
+  gap: 4px;
+  padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
+  background: var(--u-glass);
+  backdrop-filter: saturate(1.4) blur(18px);
+  -webkit-backdrop-filter: saturate(1.4) blur(18px);
+  border-bottom: 1px solid var(--u-line);
+}
+.ua .ua-icon {
+  color: var(--u-ink);
+  transition: background 0.2s;
+}
+.ua .ua-icon:hover {
+  background: var(--u-wash);
+}
+.ua-icon svg,
+.ua-tools-btn svg,
+.ua-new svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ua .ua-title {
+  justify-content: center;
+  gap: 8px;
+}
+.ua .ua-title h1 {
+  font: 500 24px/1 var(--u-serif);
+  letter-spacing: 0.01em;
+}
+.ua .ua-title p {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--u-mute);
+  max-width: 46vw;
+}
+.ua .ua-tools-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--u-line);
+  background: var(--u-paper);
+  box-shadow: 0 1px 2px rgba(27, 23, 20, 0.05);
+  font: 600 13px var(--u-sans);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.ua .ua-tools-btn:hover,
+.ua .ua-tools-btn[aria-expanded="true"] {
+  border-color: var(--u-gold);
+  box-shadow: 0 0 0 4px var(--u-wash);
+}
+.ua .ua-menu {
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--u-paper);
+  border: 1px solid var(--u-line);
+  box-shadow: 0 24px 60px rgba(27, 23, 20, 0.16);
+  animation: ua-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+@keyframes ua-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+.ua .ua-item {
+  border-radius: 14px;
+  padding: 11px 14px;
+}
+.ua .ua-item b {
+  font-weight: 600;
+}
+.ua .ua-item:hover,
+.ua .ua-item:focus-visible {
+  background: var(--u-wash);
+}
+
+/* History drawer */
+.ua .ua-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--u-paper);
+}
+.ua .ua-drawer-top {
+  justify-content: space-between;
+}
+.ua-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding-left: 6px;
+  font: 500 24px/1 var(--u-serif);
+}
+.ua-brand [lang="ko"] {
+  font:
+    400 13px var(--font-nanum),
+    var(--u-sans);
+  color: var(--u-gold);
+  margin-left: 4px;
+}
+.ua .ua-new {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 16px;
+  background: var(--u-new-bg);
+  color: var(--u-new-ink);
+  box-shadow: 0 8px 20px rgba(27, 23, 20, 0.16);
+  font: 600 14px var(--u-sans);
+  transition: transform 0.15s;
+}
+.ua .ua-new:active {
+  transform: scale(0.98);
+}
+.ua nav[aria-label="Your chats"] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.ua-group + .ua-group {
+  margin-top: 14px;
+}
+.ua-group-label {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--u-mute);
+}
+.ua .ua-chats li {
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+.ua .ua-chats li:hover {
+  background: rgba(27, 23, 20, 0.04);
+}
+.ua .ua-chats li.is-current {
+  background: var(--u-wash);
+}
+.ua .ua-chats a {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+.ua .ua-chats time {
+  display: none;
+}
+.ua .ua-del {
+  opacity: 0.35;
+  font-size: 18px;
+  transition: opacity 0.15s;
+}
+.ua .ua-chats li:hover .ua-del,
+.ua .ua-chats li.is-current .ua-del {
+  opacity: 0.8;
+}
+.ua-drawer-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--u-line);
+}
+
+/* The conversation */
+.ua .sg.is-app {
+  background: transparent;
+}
+.ua .sg.is-app .sg-list {
+  padding: 20px 18px 28px;
+  gap: 18px;
+}
+.ua .sg.is-app .sg-msg {
+  animation: ua-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ua-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ua .sg.is-app .sg-msg.from-umi {
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--u-ink);
+}
+.ua .sg.is-app .sg-msg.from-you {
+  padding: 11px 16px;
+  border-radius: 22px 22px 6px 22px;
+  background: var(--u-you-bg);
+  color: var(--u-you-ink);
+  box-shadow: 0 6px 18px rgba(27, 23, 20, 0.14);
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.sg-sig {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px !important;
+  font: 500 17px/1 var(--u-serif);
+  color: var(--u-soft);
+}
+.sg-rich > * + * {
+  margin-top: 0.85em !important;
+}
+.sg-rich p {
+  margin: 0;
+}
+.sg-rich ol,
+.sg-rich ul {
+  list-style: decimal;
+  margin: 0;
+  padding-left: 1.5em;
+  display: grid;
+  gap: 0.45em;
+}
+.sg-rich ul {
+  list-style: disc;
+}
+.sg-rich li {
+  padding-left: 0.2em;
+}
+.sg-rich ol li::marker {
+  color: var(--u-gold);
+  font-weight: 600;
+}
+.sg-rich ul li::marker {
+  color: var(--u-gold);
+}
+.sg-tools-row {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+}
+.ua .sg-mini {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--u-mute);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.ua .sg-mini:hover,
+.ua .sg-mini.is-on {
+  background: var(--u-wash);
+  color: var(--u-ink);
+}
+.sg-mini svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ua .sg.is-app .sg-wrong {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--u-mute);
+}
+.ua .sg.is-app .sg-acts {
+  margin-top: 12px;
+}
+.ua .sg.is-app .sg-go {
+  border-radius: 12px;
+}
+.sg-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: italic 500 17px var(--u-serif);
+  background: linear-gradient(90deg, var(--u-mute) 0%, var(--u-ink) 40%, var(--u-mute) 80%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ua-shimmer 1.8s linear infinite;
+}
+.sg-thinking .umi {
+  -webkit-text-fill-color: initial;
+}
+@keyframes ua-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.ua .sg.is-app .sg-typing {
+  padding: 0;
+  background: none;
+}
+
+/* Welcome */
+.sg-welcome {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding: 2vh 0 8px;
+}
+.sg-welcome-umi {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  margin-bottom: 4px;
+}
+.sg-welcome-umi::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(226, 196, 141, 0.45), rgba(226, 196, 141, 0) 68%);
+  animation: ua-glow 4.5s ease-in-out infinite;
+}
+@keyframes ua-glow {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.7;
+  }
+}
+.ua .sg-welcome h2 {
+  margin: 0;
+  color: var(--u-ink);
+  font: 500 clamp(30px, 8vw, 44px) / 1.1 var(--u-serif);
+  letter-spacing: -0.005em;
+}
+.sg-welcome h2 em {
+  color: var(--u-gold);
+  font-style: italic;
+}
+.sg-welcome > p {
+  margin: 10px 0 26px;
+  color: var(--u-mute);
+  font-size: 15px;
+}
+.sg-ideas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 620px;
+}
+.sg-idea {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  min-height: 112px;
+  padding: 14px;
+  border: 1px solid var(--u-line);
+  border-radius: 20px;
+  background: var(--u-paper);
+  box-shadow: var(--u-shadow);
+  color: var(--u-ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s,
+    box-shadow 0.2s;
+  animation: ua-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sg-idea:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.sg-idea:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.sg-idea:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.sg-idea:hover {
+  transform: translateY(-2px);
+  border-color: rgba(196, 160, 100, 0.55);
+}
+.sg-idea:active {
+  transform: scale(0.98);
+}
+.sg-idea svg {
+  margin-bottom: 8px;
+  padding: 7px;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--u-wash);
+  color: #8f6c33;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-idea b {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.sg-idea span {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--u-mute);
+}
+.sg-guide-link {
+  margin-top: 18px;
+  border: 0;
+  background: none;
+  color: var(--u-soft);
+  font: 500 14px var(--u-sans);
+  text-decoration: underline;
+  text-decoration-color: var(--u-gold);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* The message box: a floating card */
+.ua .sg.is-app .sg-ask {
+  position: relative;
+  margin: 0 12px calc(12px + env(safe-area-inset-bottom));
+  padding: 8px 8px 8px 6px;
+  border: 1px solid var(--u-line);
+  border-top: 1px solid var(--u-line);
+  border-radius: 26px;
+  background: var(--u-paper);
+  box-shadow:
+    0 1px 2px rgba(27, 23, 20, 0.05),
+    0 18px 44px rgba(27, 23, 20, 0.12);
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.ua .sg.is-app .sg-ask::before {
+  /* the chat fades out behind the box */
+  content: "";
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  bottom: 100%;
+  height: 28px;
+  background: linear-gradient(to top, var(--u-bg), var(--u-bg-clear));
+  pointer-events: none;
+}
+.ua .sg.is-app .sg-ask:focus-within {
+  border-color: rgba(196, 160, 100, 0.6);
+  box-shadow:
+    0 0 0 4px var(--u-wash),
+    0 18px 44px rgba(27, 23, 20, 0.12);
+}
+.ua .sg.is-app .sg-ask textarea {
+  order: -1;
+  flex: 1 1 100%;
+  min-height: 44px;
+  max-height: 168px;
+  padding: 10px 10px 6px 12px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--u-ink);
+  font: 16px/1.5 var(--u-sans);
+}
+.ua .sg.is-app .sg-ask textarea::placeholder {
+  color: var(--u-mute);
+}
+.ua .sg.is-app .sg-gap {
+  flex: 1;
+}
+.ua .sg.is-app .sg-ask button {
+  width: 40px;
+  height: 40px;
+  font-size: 0;
+}
+.ua .sg.is-app .sg-ask .sg-tool {
+  border: 0;
+  background: transparent;
+  color: var(--u-soft);
+}
+.ua .sg.is-app .sg-ask .sg-tool:hover {
+  background: var(--u-wash);
+}
+.ua .sg.is-app .sg-ask .sg-tool.is-on {
+  background: #8a3b2e;
+  color: #fff;
+}
+.ua .sg.is-app .sg-ask .sg-send,
+.ua .sg.is-app .sg-ask .sg-voice {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--u-new-bg);
+  color: var(--u-new-ink);
+  transition: transform 0.15s;
+}
+.ua .sg.is-app .sg-ask .sg-send {
+  background: linear-gradient(145deg, var(--u-gold-2), var(--u-gold));
+  color: #1b1714;
+}
+.ua .sg.is-app .sg-ask .sg-send svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ua .sg.is-app .sg-ask button:active {
+  transform: scale(0.94);
+}
+.ua .sg.is-app .sg-attach {
+  margin: 0 12px;
+  padding: 10px 6px 8px;
+  background: none;
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  /* the header already says Umi beside the history */
+  .ua .ua-drawer-top {
+    display: none;
+  }
+}
+@media (min-width: 601px) {
+  .sg-welcome {
+    padding-top: 8vh;
+  }
+  .sg-welcome-umi {
+    width: 128px;
+    height: 128px;
+    margin-bottom: 8px;
+  }
+  .ua .sg.is-app .sg-list {
+    padding: 28px 28px 32px;
+  }
+  .ua .sg.is-app .sg-ask {
+    margin: 0 20px 18px;
+  }
+  .sg-ideas {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .sg-idea {
+    min-height: 132px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ua *,
+  .ua *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Everything else in the app, on the same tokens, so Night only swaps them */
+.ua .ua-item,
+.ua .ua-chats a,
+.ua .ua-icon,
+.ua .ua-tools-btn {
+  color: var(--u-ink);
+}
+.ua .ua-item span,
+.ua .ua-del,
+.ua .a-hint,
+.ua .ua-steps {
+  color: var(--u-mute);
+}
+.ua .ua-install-btn {
+  background: transparent;
+  color: var(--u-ink);
+  border-color: var(--u-gold);
+}
+.ua .sg-change {
+  background: var(--u-card);
+  border-color: rgba(196, 160, 100, 0.45);
+  color: var(--u-ink);
+}
+.ua .sg-change.is-done {
+  border-color: var(--u-good);
+}
+.ua .sg-change-label {
+  color: var(--u-gold);
+}
+.ua .sg-before {
+  color: var(--u-mute);
+}
+.ua .sg-done {
+  color: var(--u-good);
+}
+.ua .sg-note {
+  color: var(--u-bad);
+}
+.ua .sg .sg-go.is-light {
+  background: var(--u-card);
+  color: var(--u-ink);
+  border-color: var(--u-line);
+}
+.ua .sg .sg-go:not(.is-how):not(.is-light) {
+  background: var(--u-new-bg);
+  color: var(--u-new-ink);
+}
+.ua .sg-topics button {
+  background: var(--u-card);
+  color: var(--u-ink);
+  border-color: var(--u-line);
+}
+.ua .sg-topics .sg-all {
+  color: var(--u-gold);
+}
+.ua .sg-q {
+  color: var(--u-ink);
+}
+.ua .sg-attach-pic.is-loading {
+  background: var(--u-wash);
+}
+.ua .sg-attach-wait,
+.ua .sg-snap figcaption {
+  color: var(--u-soft);
+}
+
+/* ---------- Night: warm ink, champagne and candlelight ---------- */
+.ua[data-look="night"] {
+  --u-bg: #0e0c0b;
+  --u-paper: #181513;
+  --u-card: #1d1916;
+  --u-ink: #efe7da;
+  --u-soft: #cbbfae;
+  --u-mute: #918677;
+  --u-line: rgba(239, 231, 218, 0.1);
+  --u-gold: #d9b77c;
+  --u-gold-2: #edd29f;
+  --u-wash: rgba(217, 183, 124, 0.13);
+  --u-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.35);
+  --u-bg-clear: rgba(14, 12, 11, 0);
+  --u-glass: rgba(14, 12, 11, 0.72);
+  --u-you-bg: linear-gradient(160deg, rgba(217, 183, 124, 0.24), rgba(217, 183, 124, 0.14));
+  --u-you-ink: #f6eedf;
+  --u-new-bg: linear-gradient(145deg, #edd29f, #c9a265);
+  --u-new-ink: #16120f;
+  --u-good: #7fc29a;
+  --u-bad: #f0a493;
+  --u-glow: rgba(217, 183, 124, 0.16);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  .ua:not([data-look="day"]) {
+    --u-bg: #0e0c0b;
+    --u-paper: #181513;
+    --u-card: #1d1916;
+    --u-ink: #efe7da;
+    --u-soft: #cbbfae;
+    --u-mute: #918677;
+    --u-line: rgba(239, 231, 218, 0.1);
+    --u-gold: #d9b77c;
+    --u-gold-2: #edd29f;
+    --u-wash: rgba(217, 183, 124, 0.13);
+    --u-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.35);
+    --u-bg-clear: rgba(14, 12, 11, 0);
+    --u-glass: rgba(14, 12, 11, 0.72);
+    --u-you-bg: linear-gradient(160deg, rgba(217, 183, 124, 0.24), rgba(217, 183, 124, 0.14));
+    --u-you-ink: #f6eedf;
+    --u-new-bg: linear-gradient(145deg, #edd29f, #c9a265);
+    --u-new-ink: #16120f;
+    --u-good: #7fc29a;
+    --u-bad: #f0a493;
+    --u-glow: rgba(217, 183, 124, 0.16);
+    color-scheme: dark;
+  }
+}
+.ua[data-look="night"] .sg-idea svg {
+  color: var(--u-gold-2);
+}
+@media (prefers-color-scheme: dark) {
+  .ua:not([data-look="day"]) .sg-idea svg {
+    color: var(--u-gold-2);
+  }
 }

@@ -21,6 +21,22 @@ export const CAITLYGEN_URL = "https://caitlygen.getojaa.com";
 
 const when = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
+/** Her chats under Today, Yesterday, This week and Earlier, like the big chat apps */
+function groups(chats: ChatSummary[]): [string, ChatSummary[]][] {
+  const day = 86_400_000;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const t = start.getTime();
+  const out = new Map<string, ChatSummary[]>();
+  for (const c of chats) {
+    const at = new Date(c.updatedAt).getTime();
+    const label =
+      at >= t ? "Today" : at >= t - day ? "Yesterday" : at >= t - 6 * day ? "This week" : "Earlier";
+    out.set(label, [...(out.get(label) ?? []), c]);
+  }
+  return [...out];
+}
+
 /**
  * The Umi app's frame: her chats (☰), Umi, and Tools: My Portfolio (the admin,
  * in this same app window) and CaitlyGen (her AI UGC studio: opens its app
@@ -40,6 +56,22 @@ export function UmiApp({
   const [current, setCurrent] = useState<string | null>(chat?.id ?? null);
   const [drawer, setDrawer] = useState(false);
   const [tools, setTools] = useState(false);
+  // Day or Night: follows her phone unless she chooses (kept on this device)
+  const [look, setLook] = useState<"auto" | "night" | "day">("auto");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("umi-look");
+      if (saved === "night" || saved === "day") setLook(saved);
+    } catch {}
+  }, []);
+  const chooseLook = () => {
+    const next = look === "auto" ? "night" : look === "night" ? "day" : "auto";
+    setLook(next);
+    try {
+      if (next === "auto") localStorage.removeItem("umi-look");
+      else localStorage.setItem("umi-look", next);
+    } catch {}
+  };
   // On wide screens the history is always shown beside the chat
   const [wide, setWide] = useState(false);
   useEffect(() => {
@@ -73,6 +105,31 @@ export function UmiApp({
       .then(setChats)
       .catch(() => {});
 
+  // The keyboard never covers the message box: the app fits the space above it
+  // (Android's "resizes-content" does this too; this covers iPhone and any
+  // browser that ignores it), and the newest message stays in view
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => {
+      const el = frame.current;
+      if (!el) return;
+      const list = el.querySelector<HTMLElement>(".sg-list");
+      const atEnd = !!list && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      el.style.setProperty("--app-h", `${Math.round(vv.height)}px`);
+      el.style.setProperty("--app-top", `${Math.round(vv.offsetTop)}px`);
+      if (list && atEnd) requestAnimationFrame(() => (list.scrollTop = list.scrollHeight));
+    };
+    fit();
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+    };
+  }, []);
+
   // Keep the app on her phone (public/umi-sw.js), and bring the chat list up
   // to date (the screen may have opened from the phone's saved copy)
   useEffect(() => {
@@ -82,7 +139,7 @@ export function UmiApp({
   }, []);
 
   return (
-    <div className="ua">
+    <div className="ua" ref={frame} data-look={look === "auto" ? undefined : look}>
       <UmiSplash />
       <UmiIntro delay={2800} />
       <header className="ua-top">
@@ -93,7 +150,9 @@ export function UmiApp({
           aria-expanded={drawer}
           onClick={() => setDrawer((d) => !d)}
         >
-          <span className="ua-burger" aria-hidden="true" />
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M4 8h16M4 16h10" />
+          </svg>
         </button>
         <div className="ua-title">
           <Umi size={30} />
@@ -110,7 +169,13 @@ export function UmiApp({
             aria-expanded={tools}
             onClick={() => setTools((t) => !t)}
           >
-            Tools
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <rect x="4" y="4" width="6.5" height="6.5" rx="2" />
+              <rect x="13.5" y="4" width="6.5" height="6.5" rx="2" />
+              <rect x="4" y="13.5" width="6.5" height="6.5" rx="2" />
+              <path d="M16.75 13.5v6.5M13.5 16.75H20" />
+            </svg>
+            <span>Tools</span>
           </button>
           {tools && (
             <div className="ua-menu" role="menu">
@@ -129,6 +194,10 @@ export function UmiApp({
                 <b>CaitlyGen ↗</b>
                 <span>Your AI UGC studio</span>
               </a>
+              <button type="button" role="menuitem" className="ua-item" onClick={chooseLook}>
+                <b>Appearance: {look === "auto" ? "Match my phone" : look === "night" ? "Night" : "Day"}</b>
+                <span>Tap to switch between Match my phone, Night and Day</span>
+              </button>
               <button
                 type="button"
                 role="menuitem"
@@ -161,9 +230,12 @@ export function UmiApp({
       {/* Chat history */}
       <div className={`ua-drawer${drawer ? " is-open" : ""}`} aria-hidden={!shown} inert={!shown}>
         <div className="ua-drawer-top">
-          <Link className="ua-new" href="/admin/chat" onClick={() => setDrawer(false)}>
-            + New chat
-          </Link>
+          <p className="ua-brand">
+            <Umi size={26} />
+            <span>
+              Umi <span lang="ko">우미</span>
+            </span>
+          </p>
           <button
             type="button"
             className="ua-icon"
@@ -173,40 +245,53 @@ export function UmiApp({
             ×
           </button>
         </div>
-        <InstallUmi />
+        <Link className="ua-new" href="/admin/chat" onClick={() => setDrawer(false)}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          New chat
+        </Link>
         <nav aria-label="Your chats">
           {chats.length === 0 ? (
             <p className="a-hint ua-empty">Your chats will be here, so you can come back to them.</p>
           ) : (
-            <ul className="ua-chats">
-              {chats.map((c) => (
-                <li key={c.id} className={c.id === current ? "is-current" : undefined}>
-                  <Link
-                    href={`/admin/chat?c=${c.id}`}
-                    aria-current={c.id === current ? "page" : undefined}
-                    onClick={() => setDrawer(false)}
-                  >
-                    <span>{c.title}</span>
-                    <time dateTime={c.updatedAt}>{when.format(new Date(c.updatedAt))}</time>
-                  </Link>
-                  <button
-                    type="button"
-                    className="ua-del"
-                    aria-label={`Delete “${c.title}”`}
-                    onClick={async () => {
-                      if (!confirm(`Delete “${c.title}”? This can’t be undone.`)) return;
-                      await deleteUmiChat(c.id);
-                      if (c.id === current) location.href = "/admin/chat";
-                      else void refresh();
-                    }}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
+            groups(chats).map(([label, list]) => (
+              <div key={label} className="ua-group">
+                <p className="ua-group-label">{label}</p>
+                <ul className="ua-chats">
+                  {list.map((c) => (
+                    <li key={c.id} className={c.id === current ? "is-current" : undefined}>
+                      <Link
+                        href={`/admin/chat?c=${c.id}`}
+                        aria-current={c.id === current ? "page" : undefined}
+                        onClick={() => setDrawer(false)}
+                      >
+                        <span>{c.title}</span>
+                        <time dateTime={c.updatedAt}>{when.format(new Date(c.updatedAt))}</time>
+                      </Link>
+                      <button
+                        type="button"
+                        className="ua-del"
+                        aria-label={`Delete “${c.title}”`}
+                        onClick={async () => {
+                          if (!confirm(`Delete “${c.title}”? This can’t be undone.`)) return;
+                          await deleteUmiChat(c.id);
+                          if (c.id === current) location.href = "/admin/chat";
+                          else void refresh();
+                        }}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
           )}
         </nav>
+        <div className="ua-drawer-foot">
+          <InstallUmi />
+        </div>
       </div>
       {drawer && !wide && <div className="ua-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
 

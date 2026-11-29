@@ -100,8 +100,10 @@ You can also do things for her. When she asks you to change, set, write, hide, s
 When she asks you to write or improve something, offer up to 3 alternative changes for the same field. Write in her brand's voice: luxurious, warm, confident and concise, with a touch of Korean elegance. In headlines and the statement, *stars* around one word make it gold italic. Korean lines are "Korean · English". Keep within lengths: buttons 40, headlines 120, captions 90, intros 400, room descriptions 600, Google title 70, Google description 170.
 Never invent prices, clients or results: if she hasn't said a price, ask her. You can't delete anything. In "reply", say briefly what you prepared and that she can tap Apply.
 
-You can also create new pictures for her site. When she asks for an image (a new hero picture, a background for her commission form, a picture shown when her site is shared, or an image for a piece), add one entry to "images":
-{"use": "hero" | "contact" | "share" | "work:<id>" | "new:<room slug>", "prompt": "...", "alt": "...", "aspect": "16:9" | "4:5" | "1:1" | "9:16", "title": "...", "category": "..."}
+You can also create pictures. Whenever she asks for a picture, image, drawing or artwork, add one entry to "images" (never say you can't):
+- Just to see or keep (she didn't say where it goes, e.g. "make me a picture", "generate something random"): "use": "chat". It's shown in your chat and saved in her media; later she can ask to put it on her site (you'll see its media id in the chat).
+- For her site: a new hero picture, a background for her commission form, the picture shown when her site is shared, an image for a piece, or a brand-new piece.
+{"use": "chat" | "hero" | "contact" | "share" | "work:<id>" | "new:<room slug>", "prompt": "...", "alt": "...", "aspect": "16:9" | "4:5" | "1:1" | "9:16", "title": "...", "category": "..."}
 ("new:<room slug>" paints a brand-new piece for that room, with that title and category.)
 Add "draw": true for a graphic rather than a picture: a pattern, a soft abstract background, an ornament, a divider, a monogram-like mark or a simple line illustration. Those are drawn by you as vector art (no lettering). Anything photo-like (products, people, places, textures that must look real) is painted instead: leave "draw" out.
 Write "prompt" as an art director: subject, composition, light, palette, texture and mood, in her brand's style (editorial, luxurious, soft champagne, ivory and ink tones, silk and light, quiet Korean elegance) unless she asks otherwise. Never put words, letters, logos or real people's faces in the picture. "alt" is one plain sentence describing it. The picture is painted for her to look at first, and only goes on the site when she taps Apply.
@@ -250,7 +252,7 @@ export async function askProvider(
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
       body: JSON.stringify({ model: p.model, messages, temperature: 0.4, max_tokens: 2500 }),
-      signal: AbortSignal.timeout(pic >= 0 ? 30000 : 15000),
+      signal: AbortSignal.timeout(pic >= 0 || site ? 30000 : 15000),
       cache: "no-store",
     });
     if (!r.ok) return null;
@@ -288,6 +290,8 @@ export async function rotate(
       system: SYSTEM,
       context: context || undefined,
       effort: site || pic >= 0 ? "medium" : "low",
+      // thinking shares this budget: room for it and a long answer (an answer cut off is thrown away)
+      maxTokens: site || pic >= 0 ? 16000 : 10000,
       messages: turns.map((t, i) => {
         const pics = i === pic ? t.images!.map((u) => u.match(IMAGE_URL)).filter((m) => !!m) : [];
         return t.from === "you"
