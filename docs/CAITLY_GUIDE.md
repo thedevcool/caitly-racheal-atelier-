@@ -8,6 +8,10 @@ Everything on your website can be changed from your **admin**, on your phone or 
 
 **Umi can do it for you.** Tap the bulb and tell Umi what you'd like, like "change my headline to…" or "write three options for my Studio description". Umi prepares it, shows you before and after, and nothing changes until you tap **Apply** (with **Undo** if you change your mind). Beside text boxes, **✦ Write with Umi** writes options in your brand's voice. When you upload a picture, Umi writes its description for you and suggests a title.
 
+**Umi can paint pictures and help you reply.** Ask Umi for a new picture (like "a new hero picture: ivory silk in morning light") and you'll see it before anything changes. On an enquiry, tap **Draft a reply** and Umi writes a reply in your voice for you to edit and send from your own email.
+
+**The Umi app.** Tap **✦ Umi app** on your Dashboard (or open your site address with /chat). Inside, ☰ keeps all your chats, and **Tools** opens **My Portfolio** or **CaitlyGen**. To put Umi on your phone, tap ☰ then **Get the Umi app** (on iPhone: Share → Add to Home Screen).
+
 ---
 
 ## 1. Signing in

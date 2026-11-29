@@ -44,7 +44,12 @@ export default async function Dashboard() {
 
   return (
     <>
-      <h1 className="a-title">Good to see you, Caitly.</h1>
+      <div className="a-head">
+        <h1 className="a-title">Good to see you, Caitly.</h1>
+        <Link href="/admin/chat" className="a-btn ghost a-umi-app">
+          ✦ Umi app
+        </Link>
+      </div>
 
       <section className="a-cards" aria-label="At a glance">
         <Link href="/admin/enquiries?status=NEW" className="a-card">

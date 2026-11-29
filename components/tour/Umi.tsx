@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import "./tour.css";
 
 /**
  * Umi (우미, "grace"): the atelier's little guide. A champagne drop with a

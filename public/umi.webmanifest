@@ -1,0 +1,26 @@
+{
+  "id": "/admin/chat",
+  "name": "Umi · Caitly Racheal",
+  "short_name": "Umi",
+  "description": "Caitly’s personal AI: her portfolio, CaitlyGen and anything else.",
+  "start_url": "/admin/chat",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f1e8",
+  "theme_color": "#f6f1e8",
+  "categories": ["productivity", "business"],
+  "icons": [
+    { "src": "/umi/umi-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/umi/umi-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/umi/umi-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "New chat",
+      "url": "/admin/chat",
+      "icons": [{ "src": "/umi/umi-192.png", "sizes": "192x192" }]
+    },
+    { "name": "My Portfolio", "url": "/admin", "icons": [{ "src": "/umi/umi-192.png", "sizes": "192x192" }] }
+  ]
+}

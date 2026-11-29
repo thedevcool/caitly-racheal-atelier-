@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { EnquiryActions } from "@/components/admin/EnquiryActions";
 import { RetryButton } from "@/components/admin/RetryButton";
+import { UmiReply } from "@/components/admin/UmiReply";
+import { claudeOn } from "@/lib/umiClaude";
 
 export const metadata = { title: "Enquiry" };
 
@@ -65,6 +67,8 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
         </a>
         <EnquiryActions id={e.id} status={e.status} />
       </div>
+      {/* Claude only: clients’ messages never go to the free providers */}
+      {claudeOn() && <UmiReply id={e.id} email={e.email} />}
     </>
   );
 }

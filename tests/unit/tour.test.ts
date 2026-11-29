@@ -10,7 +10,9 @@ const pageFor = (p: string) =>
   p === "/"
     ? "app/page.tsx"
     : p.startsWith("/admin")
-      ? `app/admin/(panel)${p.slice("/admin".length)}/page.tsx`
+      ? existsSync(path.join(root, `app${p}/page.tsx`)) // pages outside the panel, like the Umi app
+        ? `app${p}/page.tsx`
+        : `app/admin/(panel)${p.slice("/admin".length)}/page.tsx`
       : p.startsWith("/work/")
         ? "app/work/[room]/page.tsx"
         : `app${p}/page.tsx`;
@@ -54,6 +56,8 @@ describe("Umi's guidebook", () => {
     ["show me the tour again", "tour"],
     ["Lumière Glow video", "video"],
     ["how do I translate to korean", "korean"],
+    ["can you make me a new hero picture", "umi-picture"],
+    ["help me draft a reply to this client", "umi-reply"],
     ["download a spreadsheet of enquiries", "csv"],
     ["change the big picture at the top", "hero-picture"],
     ["send clients a thank you email", "thanks-email"],

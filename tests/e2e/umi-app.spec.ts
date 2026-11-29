@@ -1,0 +1,89 @@
+import { test as plain } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, signIn } from "./helpers";
+
+/** The Umi app (/chat): signed-in only, installable, with chat history and Tools. */
+test.describe.configure({ mode: "serial" });
+test.skip(!ADMIN_EMAIL || !ADMIN_PASSWORD, "needs ADMIN_EMAIL and E2E_ADMIN_PASSWORD");
+
+test("/chat asks her to sign in, then opens the Umi app", async ({ page }) => {
+  await page.goto("/chat");
+  await expect(page).toHaveURL(/\/admin\/login\?.*%2Fadmin%2Fchat/);
+  await page.getByLabel("Email").fill(ADMIN_EMAIL);
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Enter the atelier" }).click();
+  await expect(page).toHaveURL(/\/admin\/chat$/);
+  await expect(page.getByRole("heading", { name: "Umi", exact: true })).toBeVisible();
+});
+
+test("it installs as “Umi”, with its own manifest and icons", async ({ page, request }) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/umi.webmanifest");
+  const manifest = await (await request.get("/umi.webmanifest")).json();
+  expect(manifest).toMatchObject({ short_name: "Umi", start_url: "/admin/chat", display: "standalone" });
+  for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBe(true);
+});
+
+test("a chat is saved to her history, and reopens as it was", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  const ask = page.getByRole("textbox", { name: "Ask Umi" });
+  await ask.fill("How do I set my prices?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  // CI has no AI keys: the guidebook answers
+  await expect(page.getByText("Turn on Published and tap Save package.")).toBeVisible();
+  // it now has its own address, and it's in the history
+  await expect(page).toHaveURL(/\/admin\/chat\?c=/, { timeout: 10000 });
+  const url = page.url();
+  await page.goto("/admin/chat"); // a new chat
+  const burger = page.getByRole("button", { name: "Your chats" });
+  if (await burger.isVisible()) await burger.click(); // on a computer the history is always shown
+  await expect(page.getByRole("link", { name: /How do I set my prices\?/ }).first()).toBeVisible();
+  await page.goto(url);
+  await expect(page.getByText("How do I set my prices?").first()).toBeVisible();
+  await expect(page.getByText("Turn on Published and tap Save package.")).toBeVisible();
+});
+
+test("Tools: My Portfolio opens the admin, CaitlyGen opens her studio", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/chat");
+  await page.getByRole("button", { name: "Tools" }).click();
+  await expect(page.getByRole("menuitem", { name: /CaitlyGen/ })).toHaveAttribute(
+    "href",
+    "https://caitlygen.getojaa.com",
+  );
+  await page.getByRole("menuitem", { name: /My Portfolio/ }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  // and the dashboard leads back to the app
+  await expect(page.getByRole("link", { name: "✦ Umi app" })).toHaveAttribute("href", "/admin/chat");
+});
+
+plain(
+  "the app opens with Umi and the tagline, then the intro cards (once), which can be watched again",
+  async ({ browser }) => {
+    const context = await browser.newContext();
+    await context.addInitScript(() => localStorage.setItem("atelier-tour-done", "1"));
+    const page = await context.newPage();
+    await signIn(page);
+    await page.goto("/admin/chat");
+    await expect(page.getByRole("status", { name: /Made for you personally, Oméa/ })).toBeVisible();
+
+    const intro = page.getByRole("dialog", { name: /Hi Oméa, I’m Umi/ });
+    await expect(intro).toBeVisible({ timeout: 8000 });
+    for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: /Let’s begin/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // not again on the next visit (not even the opening screen, in the same session)…
+    await page.reload();
+    await page.waitForTimeout(3500);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("status", { name: /Made for you personally/ })).toHaveCount(0);
+    // …but any time from Tools
+    await page.getByRole("button", { name: "Tools" }).click();
+    await page.getByRole("menuitem", { name: /Watch the intro/ }).click();
+    await expect(page.getByRole("dialog", { name: /Hi Oméa, I’m Umi/ })).toBeVisible();
+    await context.close();
+  },
+);

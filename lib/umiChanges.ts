@@ -96,6 +96,14 @@ export const Change = z.discriminatedUnion("kind", [
     value: z.union([z.string(), z.boolean()]),
   }),
   z.object({
+    kind: z.literal("image"),
+    /** where it goes: the hero, the commission section, the sharing picture, or a piece */
+    use: z.string().regex(/^(hero|contact|share|work:[\w-]+)$/),
+    media: z.string(),
+    /** a video piece's poster, restored by Undo */
+    poster: z.string().nullable().optional(),
+  }),
+  z.object({
     kind: z.literal("testimonial"),
     quote: z.string(),
     name: z.string(),
@@ -116,8 +124,10 @@ export type Proposal = {
   href: string;
   /** the form field it fills on that page, kept in step after Apply */
   input?: string;
+  /** a new picture to look at before applying (and the one it replaces) */
+  image?: { src: string; was?: string };
 };
 
 /** Requests to do or write something skip Umi's memory: they depend on the site as it is now. */
 export const ACTION_WORDS =
-  /\b(change|set|make|hide|unhide|show|publish|unpublish|turn|move|put|rename|write|rewrite|draft|add|update|edit|replace|shorten|lengthen|improve|fix|create|switch|swap|suggest|give me|ideas?)\b/i;
+  /\b(change|set|make|hide|unhide|show|publish|unpublish|turn|move|put|rename|write|rewrite|draft|add|update|edit|replace|shorten|lengthen|improve|fix|create|switch|swap|suggest|give me|ideas?|generate|paint|draw|design|picture|image|photo)\b/i;

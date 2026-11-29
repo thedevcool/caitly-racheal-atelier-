@@ -1,6 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { Umi } from "@/components/tour/Umi";
 import { useEffect, useRef, useState } from "react";
 import { readTour, startTour, tourDone, TOUR_EVENT } from "@/lib/tour";
 
@@ -16,6 +18,14 @@ export function AdminHelp() {
   // a request from a "Write with Umi" button; the key makes each one a fresh chat
   const [ask, setAsk] = useState<{ text: string; key: number } | null>(null);
   const [fresh, setFresh] = useState(false);
+  // Opened from the installed Umi app: offer a way back to the chat
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => {
+    setInApp(
+      matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    );
+  }, []);
   const bulb = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -38,6 +48,12 @@ export function AdminHelp() {
 
   return (
     <>
+      {inApp && (
+        <Link href="/admin/chat" className="a-back-umi" aria-label="Back to Umi">
+          <Umi size={26} />
+          <span aria-hidden="true">Umi</span>
+        </Link>
+      )}
       <button
         ref={bulb}
         type="button"
