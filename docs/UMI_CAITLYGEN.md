@@ -23,7 +23,7 @@ records the portfolio's side.
 | (optional) `CAITLYGEN_MCP_URL` | `CG_UMI_WEBHOOK_URL` = `https://<portfolio-site>/api/umi/caitlygen`                       |
 |                                | `CG_UMI_CHAT_URL` = `https://<portfolio-site>/admin/chat?from=caitlygen&video={video_id}` |
 
-Without `CAITLYGEN_MCP_TOKEN`, Umi simply doesn't use the studio (and says so if asked).
+The portfolio also accepts the studio's names (`CG_MCP_TOKEN`, `CG_UMI_WEBHOOK_SECRET`) for the same values. Without either token, Umi simply doesn't use the studio (and says so if asked).
 
 ## How it works
 
