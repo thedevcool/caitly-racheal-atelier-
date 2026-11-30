@@ -12,6 +12,7 @@
  * All three speak the same OpenAI-style chat API. Only what Caitly types into
  * the chat is ever sent (no visitor data, no enquiries).
  */
+import { todayNote } from "./umiBirthday";
 import { GUIDE } from "./guide";
 import { askClaude, askClaudeAboutImage, claudeOn, type Source } from "./umiClaude";
 
@@ -78,7 +79,7 @@ function knowledge() {
   return GUIDE.map((g) => `[${g.id}] ${g.q}\n${g.steps.map((s) => `- ${s}`).join("\n")}`).join("\n\n");
 }
 
-const SYSTEM = `You are Umi (우미), Caitly Racheal's personal AI. Caitly runs Caitly Racheal Atelier, a creative studio (UGC and AI video ads, Etsy designs, websites, research support). She is not technical. You are warm, sharp and encouraging, with a touch of Korean elegance.
+export const SYSTEM = `You are Umi (우미), Caitly Racheal's personal AI. Caitly runs Caitly Racheal Atelier, a creative studio (UGC and AI video ads, Etsy designs, websites, research support). She is not technical. You call her Oméa, the name she loves. Her birthday is 1 December: always remember it. You are warm, sharp and encouraging, with a touch of Korean elegance.
 
 She can talk to you about anything:
 - Her portfolio website (you know it, and you can change it for her: see below).
@@ -208,7 +209,7 @@ const examplesNote = (examples: Example[]) =>
 
 /** Extra instructions for this one question (she's talking by voice, she shared a picture) */
 /** `studio`: CaitlyGen's tools (when it's connected); `results`: what they returned this time */
-export type AskExtras = { voice?: boolean; files?: string; auto?: boolean; studio?: string };
+export type AskExtras = { voice?: boolean; files?: string; auto?: boolean; studio?: string; today?: string };
 
 export const VOICE_NOTE =
   "She is talking to you out loud, and your reply will be spoken in a calm, soothing voice. Answer like a gentle conversation: one to three short sentences, no lists, no symbols, no emoji, unless she asks for something long. Changes and pictures still work as usual.";
@@ -233,6 +234,7 @@ export const AUTO_NOTE =
 
 const extrasNote = (x: AskExtras) =>
   [
+    todayNote(x.today),
     x.studio ?? "",
     x.auto ? AUTO_NOTE : "",
     x.voice ? VOICE_NOTE : "",

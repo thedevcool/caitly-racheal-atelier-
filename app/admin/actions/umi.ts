@@ -268,7 +268,7 @@ export async function askUmiAction(
    * `chatId`: the Umi app's chat. The reply is saved to it here, on the server, and she
    * gets a notification, so nothing is lost if she leaves the app while Umi works.
    */
-  opts: { voice?: boolean; auto?: boolean; chatId?: string | null } = {},
+  opts: { voice?: boolean; auto?: boolean; chatId?: string | null; today?: string } = {},
 ): Promise<UmiAnswer | null> {
   await requireAdmin();
   const answer = await answerUmi(history, opts);
@@ -340,7 +340,7 @@ export async function umiPushUnsubscribe(endpoint: string): Promise<void> {
 
 async function answerUmi(
   history: ChatTurn[],
-  opts: { voice?: boolean; auto?: boolean } = {},
+  opts: { voice?: boolean; auto?: boolean; today?: string } = {},
 ): Promise<UmiAnswer | null> {
   const started = Date.now();
   if (!Array.isArray(history) || history.length === 0 || history.length > 40) return null;
@@ -384,6 +384,7 @@ async function answerUmi(
     files,
     auto: opts.auto === true,
     studio: tools ? studioNote(tools) : undefined,
+    today: typeof opts.today === "string" ? opts.today : undefined,
   };
 
   // 1. Claude (while there are credits) → 2. the free models, taught by Claude's examples

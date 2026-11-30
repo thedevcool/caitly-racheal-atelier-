@@ -14,6 +14,8 @@ import { startTour } from "@/lib/tour";
 import { Umi } from "@/components/tour/Umi";
 import { InstallUmi } from "./InstallUmi";
 import { replayIntro, UmiIntro } from "./UmiIntro";
+import { Birthday, replayBirthday } from "./Birthday";
+import { isBirthday } from "@/lib/umiBirthday";
 import { UmiLoading, UmiSplash } from "./UmiSplash";
 
 // while the chat's code loads: Umi, getting ready (never an empty screen)
@@ -69,6 +71,8 @@ export function UmiApp({
   const [round, setRound] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [tools, setTools] = useState(false);
+  const [birthday, setBirthday] = useState(false); // her phone's date, so read after loading
+  useEffect(() => setBirthday(isBirthday()), []);
   // Day or Night: follows her phone unless she chooses (kept on this device)
   const [look, setLook] = useState<"auto" | "night" | "day">("auto");
   useEffect(() => {
@@ -196,6 +200,7 @@ export function UmiApp({
     <div className="ua" ref={frame} data-look={look === "auto" ? undefined : look}>
       <UmiSplash />
       <UmiIntro delay={2800} />
+      <Birthday delay={2900} />
       <header className="ua-top">
         <button
           type="button"
@@ -289,6 +294,20 @@ export function UmiApp({
                 <b>Check Umi’s helpers</b>
                 <span>See which services are working, and why one isn’t</span>
               </button>
+              {birthday && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ua-item"
+                  onClick={() => {
+                    setTools(false);
+                    replayBirthday();
+                  }}
+                >
+                  <b>🎂 Birthday surprise</b>
+                  <span>Blow out your candle again</span>
+                </button>
+              )}
               <button type="button" role="menuitem" className="ua-item" onClick={chooseLook}>
                 <b>Appearance: {look === "auto" ? "Match my phone" : look === "night" ? "Night" : "Day"}</b>
                 <span>Tap to switch between Match my phone, Night and Day</span>
