@@ -20,7 +20,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 export const CAITLYGEN_URL = "https://caitlygen.getojaa.com";
 const endpoint = () => process.env.CAITLYGEN_MCP_URL?.trim() || `${CAITLYGEN_URL}/mcp`;
-const token = () => process.env.CAITLYGEN_MCP_TOKEN?.trim() || "";
+// the studio's own names (CG_…) work too, so the same value can be pasted under either
+const token = () => (process.env.CAITLYGEN_MCP_TOKEN || process.env.CG_MCP_TOKEN)?.trim() || "";
 
 export const cgOn = () => !!token();
 
@@ -182,7 +183,7 @@ export function verifyWebhook(
   body: string,
   timestamp: string | null,
   signature: string | null,
-  secret = process.env.CAITLYGEN_WEBHOOK_SECRET?.trim() || "",
+  secret = (process.env.CAITLYGEN_WEBHOOK_SECRET || process.env.CG_UMI_WEBHOOK_SECRET)?.trim() || "",
   now = Date.now(),
 ): boolean {
   if (!secret || !timestamp || !signature || !/^\d{9,11}$/.test(timestamp)) return false;

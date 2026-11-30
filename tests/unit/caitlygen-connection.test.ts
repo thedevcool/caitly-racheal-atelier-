@@ -60,3 +60,18 @@ describe("Umi's connection to CaitlyGen", () => {
     expect(cgProblem()).toBeNull();
   });
 });
+
+describe("CaitlyGen's settings", () => {
+  it("accepts the studio's own names for the token and the webhook secret", async () => {
+    vi.stubEnv("CAITLYGEN_MCP_TOKEN", "");
+    vi.stubEnv("CG_MCP_TOKEN", "t");
+    vi.stubEnv("CAITLYGEN_WEBHOOK_SECRET", "");
+    vi.stubEnv("CG_UMI_WEBHOOK_SECRET", "s");
+    const { cgOn, verifyWebhook } = await import("@/lib/caitlygen");
+    const { createHmac } = await import("node:crypto");
+    expect(cgOn()).toBe(true);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = `sha256=${createHmac("sha256", "s").update(`${ts}.{}`).digest("hex")}`;
+    expect(verifyWebhook("{}", ts, sig)).toBe(true);
+  });
+});
