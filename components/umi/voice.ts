@@ -60,6 +60,8 @@ export type ListenOptions = {
   onWords?: (text: string) => void;
   /** why it failed, in plain words */
   onProblem?: (message: string) => void;
+  /** a gentle hint, e.g. that she should tap when she's finished */
+  onHint?: (message: string) => void;
 };
 
 const MIC_BLOCKED =
@@ -97,15 +99,21 @@ function record(o: ListenOptions): Listening {
       const chunks: Blob[] = [];
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
 
-      // Hearing her: a level meter, and "she's finished" after a pause
-      const ctx = new AudioContext();
+      // Hearing her: a level meter, and "she's finished" after a pause. The
+      // meter is the one woken by her tap (iPhone keeps a meter started later silent).
+      const ctx = meter() ?? new AudioContext();
+      await ctx.resume().catch(() => {});
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
-      ctx.createMediaStreamSource(stream).connect(analyser);
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
       const buf = new Float32Array(analyser.fftSize);
       const started = performance.now();
       let spoke = 0; // when she last spoke
       let heard = false;
+      let loudest = 0;
+      let floor = 1; // the room's own noise, learned in the first moments
+      let deaf = false; // this phone gives no meter: she taps when she's finished
       let raf = 0;
       const tick = () => {
         analyser.getFloatTimeDomainData(buf);
@@ -114,14 +122,20 @@ function record(o: ListenOptions): Listening {
         const level = Math.min(1, Math.sqrt(sum / buf.length) * 8);
         o.onLevel?.(level);
         const now = performance.now();
-        if (level > 0.12) {
+        loudest = Math.max(loudest, level);
+        if (now - started < 600) floor = Math.min(floor, Math.max(level, 0.005));
+        if (!deaf && now - started > 1500 && loudest < 0.002) {
+          deaf = true;
+          o.onHint?.("Tap me when you’ve finished");
+        }
+        if (level > Math.max(0.08, floor * 2.5)) {
           spoke = now;
           heard = true;
         }
         if (
           now - started > 60000 || // a minute at most
-          (o.auto && heard && now - spoke > 1500) || // a pause: she's finished
-          (o.auto && !heard && now - started > 9000) // nothing at all
+          (o.auto && !deaf && heard && now - spoke > 1400) || // a pause: she's finished
+          (o.auto && !deaf && !heard && now - started > 12000) // nothing at all
         )
           return finish();
         raf = requestAnimationFrame(tick);
@@ -133,10 +147,11 @@ function record(o: ListenOptions): Listening {
       stopper = finish;
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        void ctx.close().catch(() => {});
+        source.disconnect();
+        if (ctx !== meter()) void ctx.close().catch(() => {});
         o.onLevel?.(0);
         if (cancelled) return resolve(null);
-        if (!heard && o.auto) return resolve("");
+        if (!heard && !deaf && o.auto) return resolve("");
         const audio = new Blob(chunks, { type: (rec.mimeType || type || "audio/webm").split(";")[0] });
         if (audio.size < 1500) return resolve("");
         const form = new FormData();
@@ -212,8 +227,16 @@ function recognise(R: new () => Recognition, o: ListenOptions): Listening {
 
 let player: HTMLAudioElement | null = null;
 
+/** One audio meter for listening, woken by her tap (iPhone only lets a tap start it) */
+let meterCtx: AudioContext | null = null;
+const meter = () => meterCtx;
+
 /** Call from a tap, before Umi first speaks: phones only play sound a tap allowed. */
 export function wakeVoice() {
+  try {
+    meterCtx ??= new AudioContext();
+    void meterCtx.resume().catch(() => {});
+  } catch {}
   try {
     player ??= new Audio();
     // a moment of silence, played from the tap, unlocks later playback (iPhone)
