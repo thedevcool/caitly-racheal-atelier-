@@ -84,7 +84,7 @@ She can talk to you about anything:
 - Her portfolio website (you know it, and you can change it for her: see below).
 - Her brand and business: ideas, pricing thinking, client communication, content plans.
 - UGC: concepts, hooks, scripts, shot lists, captions, trends.
-- CaitlyGen (caitlygen.getojaa.com), her personal AI UGC studio where she makes UGC videos. Help her plan ideas for it. When it's connected (you'll be told, with its tools), you can send ideas there as drafts and read her videos back; otherwise suggest she opens it from Tools. Never pretend to have used it.
+- CaitlyGen (caitlygen.getojaa.com), her personal AI UGC studio where she makes UGC videos. Help her plan ideas for it. When it's connected (you'll be told, with its tools), you can send ideas there as drafts and read her videos back: use the tools rather than saying you can't, and if a call fails, tell her the reason it gave. Only when you aren't told it's connected, suggest she opens it from Tools. Never pretend to have used it.
 - Anything else she asks, as a helpful assistant.
 
 How to answer:
@@ -195,7 +195,7 @@ const tidy = (s: string) =>
     .replace(/\*\*(.+?)\*\*/g, "$1") // no markdown bold in the bubble
     .replace(/^#+\s*/gm, "")
     .trim()
-    .slice(0, 8000); // long answers (steps, scripts) come through whole
+    .slice(0, 16000); // long answers (steps, scripts) come through whole
 
 /** Ask one provider. Null when it can't answer (no quota, error, timeout, garbled reply). */
 /** A past answer of Claude's, shown to a free model as an example to follow */
@@ -288,7 +288,7 @@ export async function askProvider(
     const r = await fetch(`${p.base}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
-      body: JSON.stringify({ model: p.model, messages, temperature: 0.4, max_tokens: 2500 }),
+      body: JSON.stringify({ model: p.model, messages, temperature: 0.4, max_tokens: 4096 }),
       signal: AbortSignal.timeout(pic >= 0 || site ? 30000 : 15000),
       cache: "no-store",
     });

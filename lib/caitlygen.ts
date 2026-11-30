@@ -99,17 +99,35 @@ export async function cgCall(
   }
 }
 
-let toolsCache: { at: number; text: string } | null = null;
+/**
+ * The studio's tools as its spec describes them: used when the live list
+ * can't be read just now (a slow start, a blip), so Umi still knows how to
+ * call them; a call that then fails says why, in plain words.
+ */
+export const CG_FALLBACK_GUIDE = [
+  "- list_projects(): her projects (brands/products) with their ids",
+  "- create_draft(title: string, brief: string, notes?: string, product?: string, audience?: string, angle?: string, tags?: array, target_seconds?: number, product_images?: array, project_id?: string, source_ref?: string, idempotency_key?: string): sends an idea to CaitlyGen as a ✦ From Umi draft",
+  "- update_draft(video_id: string, title?: string, brief?: string, notes?: string): changes a draft Umi sent, before she starts it",
+  "- list_videos(status?: string, limit?: number): her videos, newest first",
+  "- search_videos(query: string): finds videos by words in their title, brief or script",
+  "- get_video(video_id: string): one video in full (brief, script, status, links)",
+  "- get_updates(cursor?: string): what changed since last time",
+  "- get_portfolio_summary(): what she has made and what's doing well",
+  "- get_playbook(): what works for her (hooks, angles, lengths)",
+].join("\n");
 
-/** The studio's tools and their inputs, compactly, for the AI (read from the server itself) */
-export async function cgToolGuide(): Promise<string | null> {
-  if (!cgOn()) return null;
-  if (toolsCache && Date.now() - toolsCache.at < 10 * 60_000) return toolsCache.text;
+let toolsCache: { at: number; text: string } | null = null;
+let lastProblem: string | null = null;
+
+/** Why the studio's tools couldn't be read last time (null when they could) */
+export const cgProblem = () => lastProblem;
+
+async function listOnce(): Promise<string> {
   let client: Client | null = null;
   try {
     client = await connect();
-    const { tools } = await client.listTools(undefined, { timeout: 20_000 });
-    const text = tools
+    const { tools } = await client.listTools(undefined, { timeout: 30_000 });
+    return tools
       .filter((t) => (CG_TOOLS as readonly string[]).includes(t.name))
       .map((t) => {
         const props = (t.inputSchema?.properties ?? {}) as Record<
@@ -123,14 +141,34 @@ export async function cgToolGuide(): Promise<string | null> {
         return `- ${t.name}(${args})${t.description ? `: ${t.description.replace(/\s+/g, " ").slice(0, 200)}` : ""}`;
       })
       .join("\n");
-    toolsCache = { at: Date.now(), text };
-    return text;
-  } catch (e) {
-    console.warn("Umi: CaitlyGen tools unavailable", e instanceof Error ? e.message : "");
-    return null;
   } finally {
     await client?.close().catch(() => {});
   }
+}
+
+/**
+ * The studio's tools and their inputs, compactly, for the AI: read from the
+ * server itself (tried twice), or, when that fails, the tools as the spec
+ * describes them, so a blip never makes Umi say the studio isn't connected.
+ * Null only without a token.
+ */
+export async function cgToolGuide(): Promise<string | null> {
+  if (!cgOn()) return null;
+  if (toolsCache && Date.now() - toolsCache.at < 10 * 60_000) return toolsCache.text;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const text = await listOnce();
+      if (!text) throw new Error("the studio listed none of Umi's tools");
+      toolsCache = { at: Date.now(), text };
+      lastProblem = null;
+      return text;
+    } catch (e) {
+      lastProblem = e instanceof Error && /listed none/.test(e.message) ? e.message : why(e);
+      console.warn("Umi: CaitlyGen tools unavailable", e instanceof Error ? e.message : "");
+      if (/\b(401|503)\b/.test(e instanceof Error ? e.message : "")) break; // won't change on a retry
+    }
+  }
+  return CG_FALLBACK_GUIDE;
 }
 
 /* ---------- The webhook ---------- */

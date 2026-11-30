@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { cgOn, cgToolGuide } from "./caitlygen";
+import { CG_FALLBACK_GUIDE, cgOn, cgProblem, cgToolGuide } from "./caitlygen";
 import { db } from "./db";
 import { providers } from "./umiAi";
 import { CLAUDE_MODEL, claudeOn } from "./umiClaude";
@@ -113,11 +113,11 @@ async function pictures(): Promise<Check[]> {
 async function studio(): Promise<Check> {
   if (!cgOn()) return { name: "CaitlyGen", ok: null, detail: "not connected (CAITLYGEN_MCP_TOKEN)" };
   const tools = await cgToolGuide();
-  if (!tools)
+  if (!tools || tools === CG_FALLBACK_GUIDE)
     return {
       name: "CaitlyGen",
       ok: false,
-      detail: "couldn't connect (check the token, or the studio is down)",
+      detail: cgProblem() ?? "couldn't connect (check the token, or the studio is down)",
     };
   const n = tools.split("\n").filter(Boolean).length;
   return {
