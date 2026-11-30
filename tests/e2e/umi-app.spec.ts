@@ -163,3 +163,25 @@ plain(
     await context.close();
   },
 );
+
+test("on her birthday Umi brings a cake: she blows out the candle, then the party and wishes", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("umi-intro-seen", "1");
+    sessionStorage.setItem("umi-opened", "1");
+  });
+  await page.goto("/admin/chat?birthday");
+  const party = page.getByRole("dialog", { name: "Happy birthday, Oméa" });
+  await expect(party).toBeVisible({ timeout: 10_000 });
+  await expect(party.getByText(/make a wish/)).toBeVisible();
+  await party.getByRole("button", { name: /candle’s flame/ }).click();
+  await expect(party.getByText("Today is all about you, Oméa.")).toBeVisible({ timeout: 10_000 });
+  await party.getByRole("button", { name: "Thank you, Umi 💛" }).click({ timeout: 10_000 });
+  await expect(party).toHaveCount(0);
+  // once a year by itself: it's remembered as seen
+  expect(await page.evaluate(() => localStorage.getItem(`umi-birthday-${new Date().getFullYear()}`))).toBe(
+    "1",
+  );
+});

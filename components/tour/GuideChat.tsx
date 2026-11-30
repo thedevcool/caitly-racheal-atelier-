@@ -1,5 +1,6 @@
 "use client";
 
+import { todayText } from "@/lib/umiBirthday";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -338,6 +339,7 @@ export default function GuideChat({
       voice: o.voice,
       auto: o.auto,
       chatId: app ? chatId.current : null,
+      today: todayText(),
     }).catch((e: unknown) => {
       // the app opened from the phone's copy of an older version: load the new one
       if (/Server Action/i.test(String(e))) location.reload();
