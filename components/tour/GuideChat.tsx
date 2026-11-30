@@ -18,7 +18,7 @@ import {
 } from "@/app/admin/actions/umi";
 import type { Source } from "@/lib/umiClaude";
 import type { Proposal, UmiChange } from "@/lib/umiChanges";
-import { saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
+import { getUmiChat, saveUmiMessages, type SavedMessage } from "@/app/admin/actions/umiChats";
 import { answer, CATS, GUIDE, type GuideCat, type GuideEntry } from "@/lib/guide";
 import { Umi } from "./Umi";
 import { canListen, listen, say as sayAloud, wakeVoice, type Listening } from "@/components/umi/voice";
@@ -334,6 +334,8 @@ export default function GuideChat({
         app.onChat?.(id);
       }
     }
+    const started = Date.now();
+    let lost = false; // the phone lost touch with the server (left the app, network changed)
     const reply = await askUmiAction(history, {
       voice: o.voice,
       auto: o.auto,
@@ -341,8 +343,19 @@ export default function GuideChat({
     }).catch((e: unknown) => {
       // the app opened from the phone's copy of an older version: load the new one
       if (/Server Action/i.test(String(e))) location.reload();
+      lost = true;
       return null;
     });
+    // Umi carries on on the server and saves its reply to the chat (that's the
+    // notification she gets), so wait for that rather than saying it failed
+    if (!reply && lost && app && chatId.current) {
+      const saved = await savedReply(chatId.current, toSaved(mine).text.slice(0, 20000), started + 330_000);
+      if (saved) {
+        setTyping(false);
+        setMsgs((m) => [...m, { ...fromSaved(saved, n.current++), fresh: true, persisted: true }]);
+        return saved.text;
+      }
+    }
     setTyping(false);
     if (!reply) {
       // Every AI helper failed just now (busy, or it took too long): say so
@@ -354,6 +367,7 @@ export default function GuideChat({
           from: "umi",
           text: "I’m sorry, I couldn’t finish that just now. My helpers may be busy, or it took too long. Shall I try again?",
           retry: { text, files },
+          persisted: true, // not kept in her history
         },
       ]);
       return null;
@@ -1338,6 +1352,38 @@ function snapsOf(proposals: Proposal[] | undefined): string[] {
 /** *word* shows as gold italic, as it will on the site */
 function gold(text: string) {
   return text.split(/\*([^*]+)\*/g).map((part, i) => (i % 2 ? <em key={i}>{part}</em> : part));
+}
+
+/** Wait a few seconds, or until she comes back to the app (then check at once) */
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => {
+    const back = () => document.visibilityState === "visible" && done();
+    const done = () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", back);
+      resolve();
+    };
+    const t = setTimeout(done, ms);
+    document.addEventListener("visibilitychange", back);
+  });
+
+/**
+ * The reply Umi saved to the chat on the server, after her latest question
+ * (checked every few seconds until `until`, and at least once).
+ */
+async function savedReply(chatId: string, asked: string, until: number): Promise<SavedMessage | null> {
+  do {
+    const chat = await getUmiChat(chatId).catch(() => null);
+    const list = chat?.messages ?? [];
+    const last = list.map((m) => m.from).lastIndexOf("you");
+    if (last >= 0 && list[last].text === asked) {
+      const answer = list.slice(last + 1).find((m) => m.from === "umi");
+      if (answer) return answer;
+    }
+    if (Date.now() >= until) break;
+    await pause(4000);
+  } while (Date.now() < until + 4000);
+  return null;
 }
 
 /** A chat message, for the history (what it said and what it showed) */
