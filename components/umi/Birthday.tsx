@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Umi } from "@/components/tour/Umi";
 import { isBirthday } from "@/lib/umiBirthday";
-import { say, wakeVoice, type Speaking } from "./voice";
+import { deviceVoice, type Speaking } from "./voice";
 
 /** Open the party again from anywhere in the app (Tools → Birthday surprise) */
 export const replayBirthday = () => dispatchEvent(new Event("umi-birthday"));
@@ -18,6 +18,9 @@ const WISHES = [
   "Rest when you need to, celebrate everything, and never forget how brilliant you are.",
   "I’m so lucky to be your Umi. 생일 축하해요! 🎂✨",
 ];
+
+/** What Umi says aloud (the Korean line is left to the screen) */
+const SPOKEN = `Happy birthday, Oméa! ${WISHES.slice(0, -1).join(" ")} I’m so lucky to be your Umi.`;
 
 type Stage = "wish" | "out" | "party";
 
@@ -159,20 +162,80 @@ export function Birthday({ delay = 0, serverVoice = true }: { delay?: number; se
     }
   };
 
+  /*
+   * Umi's voice for the wishes is fetched as soon as the party starts, so when
+   * she taps "Read it to me" it plays at once, inside her tap (phones only
+   * play sound a tap started: a voice that arrives later is silently blocked).
+   * Without it, the phone's own voice reads them, also straight from the tap.
+   */
+  const clip = useRef<string | null>(null); // the voice, as a blob URL
+  useEffect(() => {
+    if (stage !== "party" || !serverVoice || clip.current) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const r = await fetch("/api/admin/umi/speak", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: SPOKEN }),
+        });
+        if (r.status !== 200 || cancelled) return;
+        const data = await r.blob();
+        if (!cancelled) clip.current = URL.createObjectURL(data);
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [stage, serverVoice]);
+
   const readAloud = () => {
     if (reading) {
       speaking.current?.stop();
       return setReading(false);
     }
     tune.current?.stop();
-    wakeVoice();
+    // an audio element (not Web Audio), so it plays even with the phone on silent
+    if (clip.current) {
+      const el = new Audio(clip.current);
+      const finish = () => setReading(false);
+      el.onended = finish;
+      el.onerror = finish;
+      el.play().catch(finish);
+      speaking.current = {
+        done: Promise.resolve(),
+        stop: () => {
+          el.pause();
+          finish();
+        },
+      };
+      return setReading(true);
+    }
+    if (typeof speechSynthesis === "undefined") return;
+    // the phone's own voice, started right here in her tap
+    speechSynthesis.cancel();
+    const voice = deviceVoice();
+    const parts = SPOKEN.match(/[^.!?…]+[.!?…]*/g) ?? [SPOKEN];
+    parts.forEach((part, i) => {
+      const u = new SpeechSynthesisUtterance(part.trim());
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang ?? "en-GB";
+      u.rate = 0.9;
+      u.pitch = 1.02;
+      if (i === parts.length - 1) {
+        u.onend = () => setReading(false);
+        u.onerror = () => setReading(false);
+      }
+      speechSynthesis.speak(u); // queued one after another
+    });
+    speaking.current = {
+      done: Promise.resolve(),
+      stop: () => {
+        speechSynthesis.cancel();
+        setReading(false);
+      },
+    };
     setReading(true);
-    const s = say(
-      `Happy birthday, Oméa! ${WISHES.slice(0, -1).join(" ")} I’m so lucky to be your Umi.`,
-      serverVoice,
-    );
-    speaking.current = s;
-    void s.done.then(() => setReading(false));
   };
 
   if (!open) return null;

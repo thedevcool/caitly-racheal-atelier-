@@ -178,6 +178,10 @@ test("on her birthday Umi brings a cake: she blows out the candle, then the part
   await expect(party.getByText(/make a wish/)).toBeVisible();
   await party.getByRole("button", { name: /candle’s flame/ }).click();
   await expect(party.getByText("Today is all about you, Oméa.")).toBeVisible({ timeout: 10_000 });
+  // Read it to me: starts (in her tap) and can be stopped
+  await party.getByRole("button", { name: "Read it to me" }).click({ timeout: 10_000 });
+  await party.getByRole("button", { name: "Stop" }).click();
+  await expect(party.getByRole("button", { name: "Read it to me" })).toBeVisible();
   await party.getByRole("button", { name: "Thank you, Umi 💛" }).click({ timeout: 10_000 });
   await expect(party).toHaveCount(0);
   // once a year by itself: it's remembered as seen
