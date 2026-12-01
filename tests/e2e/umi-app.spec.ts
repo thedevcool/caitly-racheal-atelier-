@@ -181,7 +181,7 @@ test("on her birthday Umi brings a cake: she blows out the candle, then the part
   await party.getByRole("button", { name: "Thank you, Umi 💛" }).click({ timeout: 10_000 });
   await expect(party).toHaveCount(0);
   // once a year by itself: it's remembered as seen
-  expect(await page.evaluate(() => localStorage.getItem(`umi-birthday-${new Date().getFullYear()}`))).toBe(
-    "1",
-  );
+  expect(
+    await page.evaluate(() => localStorage.getItem(`umi-birthday-seen-${new Date().getFullYear()}`)),
+  ).toBe("1");
 });

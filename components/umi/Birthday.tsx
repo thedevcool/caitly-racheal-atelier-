@@ -8,7 +8,8 @@ import { say, wakeVoice, type Speaking } from "./voice";
 /** Open the party again from anywhere in the app (Tools → Birthday surprise) */
 export const replayBirthday = () => dispatchEvent(new Event("umi-birthday"));
 
-const seenKey = () => `umi-birthday-${new Date().getFullYear()}`;
+// (renamed on 1 Dec 2026 so this year's party shows once more)
+const seenKey = () => `umi-birthday-seen-${new Date().getFullYear()}`;
 
 const WISHES = [
   "Today is all about you, Oméa.",
@@ -68,9 +69,11 @@ export function Birthday({ delay = 0, serverVoice = true }: { delay?: number; se
   };
 
   const close = () => {
-    try {
-      localStorage.setItem(seenKey(), "1");
-    } catch {}
+    // only once she's blown out the candle: closed before that, it comes back next time
+    if (stageRef.current !== "wish")
+      try {
+        localStorage.setItem(seenKey(), "1");
+      } catch {}
     stopMic();
     tune.current?.stop();
     speaking.current?.stop();
