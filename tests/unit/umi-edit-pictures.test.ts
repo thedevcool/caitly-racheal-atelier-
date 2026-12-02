@@ -59,7 +59,7 @@ describe("editing a picture she shares (a flyer, a product photo)", () => {
       "edit",
     );
     expect(out?.by).toBe("pollinations");
-    const url = String(f.mock.calls[0][0]);
+    const url = String((f.mock.calls[0] as unknown as [string])[0]);
     expect(url).toContain("model=kontext");
     expect(url).toContain(encodeURIComponent("Edit the attached image"));
     expect(url).toMatch(/width=1024&height=1280/);
