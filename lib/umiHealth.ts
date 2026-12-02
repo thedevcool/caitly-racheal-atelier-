@@ -85,13 +85,13 @@ async function pictures(): Promise<Check[]> {
   const edit = key ? (await import("./umiImage")).freeEditModels(key) : Promise.resolve([] as string[]);
   const editIds = await edit;
   out.push({
-    name: "You in new pictures",
+    name: "Editing pictures & you in new ones",
     ok: geminiEditOn() || editIds.length > 0 ? true : null,
     detail: geminiEditOn()
       ? "Gemini photo model on (best likeness, about $0.04 a picture)"
       : editIds.length
         ? `free: ${editIds.join(", ")} (Gemini’s photo model is off)`
-        : "free options only (Pollinations Kontext); turn on Gemini’s photo model for reliable results",
+        : "free options only (Pollinations Kontext); turn on Gemini’s photo model for clean text and likeness",
   });
   if (process.env.POLLINATIONS?.trim().toLowerCase() === "off")
     out.push({ name: "Pollinations pictures", ok: null, detail: "turned off" });
