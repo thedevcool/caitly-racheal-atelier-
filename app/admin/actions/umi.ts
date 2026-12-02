@@ -21,6 +21,7 @@ import {
   geminiEditOn,
   paint,
   paintFrom,
+  canEditPictures,
   paintTrouble,
   savePainted,
   type Aspect,
@@ -462,21 +463,39 @@ async function answerUmi(
       // drawing is never passed off as a photo: if painting fails, she's told.
       const why: string[] = [];
       const budget = Math.max(15_000, 230_000 - (Date.now() - started));
-      // Her, in a new scene: from a photo she shared of herself
-      const fromId =
-        typeof (img as { from?: unknown }).from === "string" ? (img as { from: string }).from : "";
+      // Her, in a new scene (from a photo she shared of herself), or a picture
+      // she shared with one change made to it (a flyer's words, a colour…)
+      const pick = (k: "from" | "edit") =>
+        typeof (img as Record<string, unknown>)[k] === "string"
+          ? ((img as Record<string, string>)[k] ?? "")
+          : "";
+      const editId = pick("edit");
+      const fromId = editId || pick("from");
+      const editing = !!editId;
       const ref = fromId ? await db.media.findUnique({ where: { id: fromId } }) : null;
       if (fromId && (!ref || ref.kind !== "IMAGE")) {
-        problems.push("I couldn’t find that photo of you. Share it with me again?");
+        problems.push(
+          editing
+            ? "I couldn’t find that picture. Share it with me again?"
+            : "I couldn’t find that photo of you. Share it with me again?",
+        );
         continue;
       }
       const photo = ref ? await refOf(ref.url).catch(() => null) : null;
       if (ref && !photo) {
-        problems.push("I couldn’t open that photo of you. Share it with me again?");
+        problems.push(
+          editing
+            ? "I couldn’t open that picture. Share it with me again?"
+            : "I couldn’t open that photo of you. Share it with me again?",
+        );
+        continue;
+      }
+      if (editing && !canEditPictures()) {
+        problems.push("I can’t edit pictures yet: ask your developer to switch on an image service.");
         continue;
       }
       const painted = photo
-        ? await paintFrom(img.prompt, aspect, photo, why, budget)
+        ? await paintFrom(img.prompt, aspect, photo, why, budget, editing ? "edit" : "person")
         : drawing
           ? await draw(img.prompt, aspect)
           : canPaint()
@@ -487,7 +506,7 @@ async function answerUmi(
           drawing
             ? "I couldn’t draw that just now. Ask me again in a moment."
             : ref
-              ? `I couldn’t make a new picture from your photo: ${paintTrouble(why)}.${geminiEditOn() ? "" : " For the most reliable results, your developer can switch on Gemini’s photo model (about $0.04 a picture)."}`
+              ? `${editing ? "I couldn’t edit that picture" : "I couldn’t make a new picture from your photo"}: ${paintTrouble(why)}.${geminiEditOn() ? "" : " For the most reliable results, your developer can switch on Gemini’s photo model (about $0.04 a picture)."}`
               : canPaint()
                 ? `I couldn’t paint it: ${paintTrouble(why)}. Ask me again in a little while.`
                 : "I can’t paint realistic pictures yet: ask your developer to switch on an image service.",
@@ -497,8 +516,14 @@ async function answerUmi(
       try {
         const media = await savePainted(painted.data, typeof img.alt === "string" ? img.alt : "");
         if (use === "chat") {
-          // just for her to see (and keep): shown in the chat, saved in her media for later
-          pictures.push({ id: media.id, src: media.url, alt: media.alt });
+          // just for her to see (and keep): shown in the chat, saved in her media for later;
+          // an edit is shown before → after
+          pictures.push({
+            id: media.id,
+            src: media.url,
+            alt: media.alt,
+            ...(editing && ref ? { was: ref.url } : {}),
+          });
           continue;
         }
         const named = img as { title?: unknown; category?: unknown };

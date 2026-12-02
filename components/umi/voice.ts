@@ -267,7 +267,7 @@ function silentWav() {
 }
 
 /** The gentlest voice this device has (for when the server's voice isn't on) */
-function deviceVoice(): SpeechSynthesisVoice | null {
+export function deviceVoice(): SpeechSynthesisVoice | null {
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("en"));
   const liked = [
     /samantha/i,
