@@ -35,6 +35,12 @@ export const canPaint = () =>
   (!!process.env.CLOUDFLARE_ACCOUNT_ID?.trim() && !!process.env.CLOUDFLARE_API_TOKEN?.trim()) ||
   pollinationsOn();
 
+/** Can Umi change something in a picture she shares (any service that edits from a picture)? */
+export const canEditPictures = () =>
+  (!!process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_IMAGE_EDIT?.trim().toLowerCase() === "on") ||
+  !!process.env.OPENROUTER_API_KEY?.trim() ||
+  pollinationsOn();
+
 /** A data: URL or a web address → the picture's bytes */
 async function bytesOf(src: string): Promise<Buffer | null> {
   const m = src.match(/^data:image\/[a-z+]+;base64,(.+)$/);
@@ -244,11 +250,35 @@ export function paintTrouble(why: string[]): string {
 const KEEP =
   "Use the person in the attached photo: keep her face, features, skin tone and hair exactly as they are (same person), and place her in this new scene: ";
 
+/** Editing a picture she shared (a flyer, a product photo, a design): only the change she asked for */
+const EDIT =
+  "Edit the attached image. Make only the change described below and keep everything else exactly as it is: the same layout, framing, size, fonts, colours, products, people and every other word. Any new or changed text must be spelled exactly as written in quotes, in the same style as the text around it. The change: ";
+
+export type FromMode = "person" | "edit";
+const lead = (mode: FromMode) => (mode === "edit" ? EDIT : KEEP);
+
+/** The closest of the sizes Umi paints, for a picture of this shape */
+export function nearestAspect(width: number, height: number): Aspect {
+  const r = width / Math.max(1, height);
+  return (Object.keys(SIZE) as Aspect[]).reduce((best, a) => {
+    const [w, h] = SIZE[a];
+    const [bw, bh] = SIZE[best];
+    return Math.abs(Math.log(w / h / r)) < Math.abs(Math.log(bw / bh / r)) ? a : best;
+  }, "1:1" as Aspect);
+}
+
 /** Google's Gemini image model ("Nano Banana"): best at keeping a face true. Paid (about $0.04 a picture), so only with GEMINI_IMAGE_EDIT=on. */
 export const geminiEditOn = () =>
   !!process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_IMAGE_EDIT?.trim().toLowerCase() === "on";
 
-async function editViaGemini(prompt: string, aspect: Aspect, ref: Buffer, why: string[], deadline: number) {
+async function editViaGemini(
+  prompt: string,
+  aspect: Aspect,
+  ref: Buffer,
+  why: string[],
+  deadline: number,
+  mode: FromMode = "person",
+) {
   if (!geminiEditOn()) return null;
   const ms = slice(deadline, 60_000);
   if (ms < 8000) return null;
@@ -264,11 +294,15 @@ async function editViaGemini(prompt: string, aspect: Aspect, ref: Buffer, why: s
             {
               parts: [
                 { inline_data: { mime_type: "image/jpeg", data: ref.toString("base64") } },
-                { text: KEEP + prompt },
+                { text: lead(mode) + prompt },
               ],
             },
           ],
-          generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: aspect } },
+          // an edit keeps the picture's own shape
+          generationConfig: {
+            responseModalities: ["IMAGE", "TEXT"],
+            ...(mode === "edit" ? {} : { imageConfig: { aspectRatio: aspect } }),
+          },
         }),
         signal: AbortSignal.timeout(ms),
         cache: "no-store",
@@ -296,6 +330,7 @@ async function editViaOpenRouter(
   ref: Buffer,
   why: string[],
   deadline: number,
+  mode: FromMode = "person",
 ) {
   const key = process.env.OPENROUTER_API_KEY?.trim();
   if (!key) return null;
@@ -321,13 +356,13 @@ async function editViaOpenRouter(
         body: JSON.stringify({
           model,
           modalities: ["image", "text"],
-          image_config: { aspect_ratio: aspect },
+          ...(mode === "edit" ? {} : { image_config: { aspect_ratio: aspect } }),
           messages: [
             {
               role: "user",
               content: [
                 { type: "image_url", image_url: { url: `data:image/jpeg;base64,${ref.toString("base64")}` } },
-                { type: "text", text: KEEP + prompt },
+                { type: "text", text: lead(mode) + prompt },
               ],
             },
           ],
@@ -360,12 +395,14 @@ async function editViaPollinations(
   refUrl: string | null,
   why: string[],
   deadline: number,
+  mode: FromMode = "person",
+  shape?: [number, number],
 ) {
   if (!pollinationsOn() || !refUrl || !/^https:\/\//.test(refUrl)) return null;
   const ms = slice(deadline, 60_000);
   if (ms < 8000) return null;
-  const [width, height] = SIZE[aspect];
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent((KEEP + prompt).slice(0, 1500))}?model=kontext&image=${encodeURIComponent(refUrl)}&width=${width}&height=${height}&nologo=true&private=true&enhance=false`;
+  const [width, height] = shape ?? SIZE[aspect];
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent((lead(mode) + prompt).slice(0, 1500))}?model=kontext&image=${encodeURIComponent(refUrl)}&width=${width}&height=${height}&nologo=true&private=true&enhance=false`;
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(ms), cache: "no-store" });
     const type = r.headers.get("content-type") ?? "";
@@ -381,8 +418,10 @@ async function editViaPollinations(
 }
 
 /**
- * A new picture of her, from a photo she shared of herself: the paid Gemini
- * model first when she switched it on (it keeps a face truest), then free
+ * A new picture from one she shared: of her, in a new scene ("person"), or the
+ * same picture with one change she asked for ("edit": a flyer's words, a
+ * colour, the background, something removed). The paid Gemini model first
+ * when she switched it on (truest faces, cleanest lettering), then free
  * options. Null if none can; `why` has the reasons.
  */
 export async function paintFrom(
@@ -391,21 +430,33 @@ export async function paintFrom(
   ref: { data: Buffer; url: string | null },
   why: string[] = [],
   ms = 110_000,
+  mode: FromMode = "person",
 ): Promise<{ data: Buffer; by: string } | null> {
   const deadline = Date.now() + ms;
-  const jpeg = await sharp(ref.data)
-    .rotate()
-    .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
-    .jpeg({ quality: 88 })
+  const img = sharp(ref.data).rotate();
+  const meta = await img.metadata();
+  // an edit keeps the picture's own shape (EXIF-rotated)
+  const turned = (meta.orientation ?? 1) >= 5;
+  const w = (turned ? meta.height : meta.width) ?? 1024;
+  const h = (turned ? meta.width : meta.height) ?? 1024;
+  const shapeOf = mode === "edit" ? nearestAspect(w, h) : aspect;
+  const scale = Math.min(1, 1280 / Math.max(w, h));
+  const shape: [number, number] | undefined =
+    mode === "edit" ? [Math.round((w * scale) / 16) * 16, Math.round((h * scale) / 16) * 16] : undefined;
+  const jpeg = await img
+    .resize({ width: 1280, height: 1280, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 90 })
     .toBuffer();
   const p = prompt.trim().slice(0, 2500);
-  const g = await editViaGemini(p, aspect, jpeg, why, deadline);
+  const g = await editViaGemini(p, shapeOf, jpeg, why, deadline, mode);
   if (g) return { data: g, by: "gemini" };
-  const o = await editViaOpenRouter(p, aspect, jpeg, why, deadline);
+  const o = await editViaOpenRouter(p, shapeOf, jpeg, why, deadline, mode);
   if (o) return { data: o, by: "openrouter" };
-  const k = await editViaPollinations(p, aspect, ref.url, why, deadline);
+  const k = await editViaPollinations(p, shapeOf, ref.url, why, deadline, mode, shape);
   if (k) return { data: k, by: "pollinations" };
-  console.warn(`Umi: couldn't paint her from her photo: ${why.join(" | ")}`);
+  console.warn(
+    `Umi: couldn't ${mode === "edit" ? "edit her picture" : "paint her from her photo"}: ${why.join(" | ")}`,
+  );
   return null;
 }
 
